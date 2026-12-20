@@ -73,9 +73,9 @@ flowchart LR
 
 آخرین نسخه از بخش [Releases](https://github.com/vahidgh1366/vahid-vpn/releases) همین ریپوزیتوری یا [صفحهٔ دانلود پنل](https://panel.vahidgheiby.cv/download.php):
 
-- **universal** — همهٔ گوشی‌ها، تبلت و تلویزیون: `Vahid-VPN-Bridge-Private-0.10.0-universal.apk`
-- **arm64-v8a (V8)** — سبک‌تر برای گوشی‌های جدید ۶۴ بیتی: `Vahid-VPN-Bridge-Private-0.10.0-arm64-v8a.apk`
-- **armeabi-v7a (V7)** — سبک‌تر برای گوشی‌های قدیمی‌تر: `Vahid-VPN-Bridge-Private-0.10.0-armeabi-v7a.apk`
+- **universal** — همهٔ گوشی‌ها، تبلت و تلویزیون: [Vahid-VPN-Bridge-Private-0.10.0-universal.apk](https://panel.vahidgheiby.cv/files/Vahid-VPN-Bridge-Private-0.10.0-universal.apk)
+- **arm64-v8a (V8)** — سبک‌تر برای گوشی‌های جدید ۶۴ بیتی: [Vahid-VPN-Bridge-Private-0.10.0-arm64-v8a.apk](https://panel.vahidgheiby.cv/files/Vahid-VPN-Bridge-Private-0.10.0-arm64-v8a.apk)
+- **armeabi-v7a (V7)** — سبک‌تر برای گوشی‌های قدیمی‌تر: [Vahid-VPN-Bridge-Private-0.10.0-armeabi-v7a.apk](https://panel.vahidgheiby.cv/files/Vahid-VPN-Bridge-Private-0.10.0-armeabi-v7a.apk)
 
 نسخهٔ فعلی: **0.10.0** (نصب دستی/sideload؛ اندروید ۷ به بالا؛ گوشی، تبلت و اندروید تی‌وی با یک پکیج). نسخهٔ خصوصی پکیج جدا دارد و کنار نسخهٔ عمومی قبلی نصب می‌شود.
 
