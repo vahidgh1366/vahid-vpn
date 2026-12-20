@@ -24,7 +24,6 @@ jobs:
             Vahid-VPN-Bridge-Private-0.10.0-linux-amd64.deb \
             Vahid-VPN-Bridge-Private-0.10.0-linux-x86_64.AppImage \
             Vahid-VPN-Bridge-Private-0.10.0-linux-x86_64.rpm \
-            Vahid-VPN-Bridge-Private-Server-Install-Wizard-0.10.0.zip \
             Vahid-VPN-Bridge-Private-Android-Guide-fa.md
           do
             curl -fsSL -o "$file" "$base/$file"
@@ -43,6 +42,11 @@ jobs:
           else
             gh release create v0.10.0 /tmp/assets/* --title "$title" --notes-file docs/release-notes.md
           fi
+      - name: Remove the server Install Wizard asset (kept private, not for release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete-asset v0.10.0 Vahid-VPN-Bridge-Private-Server-Install-Wizard-0.10.0.zip --yes || true
       - name: Remove the old separate public release
         env:
           GH_TOKEN: ${{ github.token }}
