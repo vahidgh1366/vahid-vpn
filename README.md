@@ -10,21 +10,21 @@
 
 بر پایهٔ پروژهٔ متن‌باز [Bridge-Android](https://github.com/m4hdisa/Bridge-Android) و هستهٔ رسمی [Arman VPN](https://github.com/armanlife/arman-vpn-client) (کلاینت غیررسمی Firefox VPN)، با قابلیت **Proxy chain** اختصاصی: اول یک سرویس رایگان وصل می‌شود، بعد کانفیگ شخصی از داخل آن وصل می‌شود و خروجی نهایی آی‌پی سرور شخصی است.
 
-![Vahid VPN Bridge](https://downloads.vahidgheiby.cv/vahid-vpn-docs/hero-fa.png)
+![Vahid VPN Bridge](docs/hero-fa.png)
 
 | داشبورد | سرورها | Firefox VPN |
 |---|---|---|
-| ![داشبورد](https://downloads.vahidgheiby.cv/vahid-vpn-docs/home-fa.png) | ![سرورها](https://downloads.vahidgheiby.cv/vahid-vpn-docs/servers-fa.png) | ![Firefox VPN](https://downloads.vahidgheiby.cv/vahid-vpn-docs/firefox-fa.png) |
+| ![داشبورد](docs/home-fa.png) | ![سرورها](docs/servers-fa.png) | ![Firefox VPN](docs/firefox-fa.png) |
 
 | WARP | یابندهٔ SNI |
 |---|---|
-| ![WARP](https://downloads.vahidgheiby.cv/vahid-vpn-docs/warp-locations-fa.png) | ![یابندهٔ SNI](https://downloads.vahidgheiby.cv/vahid-vpn-docs/sni-fa.png) |
+| ![WARP](docs/warp-locations-fa.png) | ![یابندهٔ SNI](docs/sni-fa.png) |
 
 ### اسکرین‌شات‌های برنامه (نسخهٔ فارسی روی گوشی)
 
 | Proxy chain: اول روش رایگان، بعد کانفیگ | راه‌های رایگان بیشتر |
 |---|---|
-| ![Proxy chain](https://downloads.vahidgheiby.cv/vahid-vpn-docs/app-chain-fa.jpg) | ![راه‌های رایگان](https://downloads.vahidgheiby.cv/vahid-vpn-docs/app-free-ways-fa.jpg) |
+| ![Proxy chain](docs/app-chain-fa.jpg) | ![راه‌های رایگان](docs/app-free-ways-fa.jpg) |
 
 ## کاربرد
 
@@ -94,7 +94,7 @@ flowchart LR
 
 | داشبورد دسکتاپ | سرورها | تنظیمات |
 |---|---|---|
-| ![داشبورد دسکتاپ](https://downloads.vahidgheiby.cv/vahid-vpn-desktop-dashboard.png) | ![سرورهای دسکتاپ](https://downloads.vahidgheiby.cv/vahid-vpn-desktop-servers.png) | ![تنظیمات دسکتاپ](https://downloads.vahidgheiby.cv/vahid-vpn-desktop-settings.png) |
+| ![داشبورد دسکتاپ](docs/desktop-dashboard.png) | ![سرورهای دسکتاپ](docs/desktop-servers.png) | ![تنظیمات دسکتاپ](docs/desktop-settings.png) |
 
 فایل‌ها در بخش [Releases](https://github.com/vahidgh1366/vahid-vpn/releases) همین ریپوزیتوری‌اند:
 

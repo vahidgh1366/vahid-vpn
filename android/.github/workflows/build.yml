@@ -1,0 +1,259 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  SING_BOX_VERSION: 1.14.4
+  # The test server's user; the emulator test connects with it.
+  TEST_UUID: b831381d-6324-4d53-ad4f-8cda48b30811
+
+jobs:
+  libbox:
+    name: sing-box library
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reuse the library if this version was already built
+        id: cached
+        uses: actions/cache@v4
+        with:
+          path: libbox.aar
+          key: libbox-${{ env.SING_BOX_VERSION }}-arm64-arm-amd64-lean-v1
+      - name: Get sing-box
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: SagerNet/sing-box
+          ref: v${{ env.SING_BOX_VERSION }}
+          path: sing-box
+      - name: Set up Go
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.26.10
+          cache: false
+      - name: Set up the Android NDK
+        if: steps.cached.outputs.cache-hit != 'true'
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28
+      - name: Set up Java
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      # sing-box's own build adds Tailscale, NaiveProxy, OpenVPN and more, which Bridge doesn't use;
+      # without them the library is much smaller. The rest are its own build settings.
+      - name: Build the library
+        if: steps.cached.outputs.cache-hit != 'true'
+        working-directory: sing-box
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          make lib_install
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          gomobile bind -v -o libbox.aar \
+            -target android/arm64,android/arm,android/amd64 -androidapi 24 \
+            -javapkg=io.nekohasekai -libname=box -trimpath -buildvcs=false \
+            -ldflags "-X github.com/sagernet/sing-box/constant.Version=$SING_BOX_VERSION -X runtime.godebugDefault=multipathtcp=0,tlssha1=1 -checklinkname=0 -s -w -buildid=" \
+            -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0 \
+            ./experimental/libbox
+          mv libbox.aar ../libbox.aar
+      - name: Keep the library for the next job
+        uses: actions/upload-artifact@v4
+        with:
+          name: libbox
+          path: libbox.aar
+          compression-level: 0
+          retention-days: 2
+
+  apk:
+    name: Test and build the APKs
+    runs-on: ubuntu-latest
+    needs: libbox
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get the sing-box library
+        uses: actions/download-artifact@v5
+        with:
+          name: libbox
+          path: app/libs
+      - name: Get the Iranian site and address lists
+        run: |
+          mkdir -p app/src/main/assets/rules app/build/rules
+          for name in geoip-ir.srs geosite-ir.srs; do
+            curl -fsSL -o "app/src/main/assets/rules/$name" "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/$name"
+            cp "app/src/main/assets/rules/$name" app/build/rules/
+          done
+          ls -l app/src/main/assets/rules
+      - name: Get Xray, checked against known hashes
+        run: bash .github/get-xray.sh
+      - name: Get Aether (Free WARP) and Psiphon, checked against known hashes
+        run: bash .github/get-aether.sh
+      - name: Get Arman VPN core (Firefox VPN), checked against known hashes
+        run: bash .github/get-fox.sh
+      - name: Set up Go for the other free ways
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.26.10
+          cache: false
+      - name: Build the free-network client and the relay, and get Tor, checked against known hashes
+        run: bash .github/get-free.sh
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: 9.7.0
+      - name: Keep the same debug key between builds, so a test APK installs over the last one
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-${{ github.run_id }}
+          restore-keys: debug-keystore-
+      - name: Run the tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Check the generated configs with sing-box and Xray themselves
+        run: |
+          curl -fsSL -o sing-box.tar.gz "https://github.com/SagerNet/sing-box/releases/download/v$SING_BOX_VERSION/sing-box-$SING_BOX_VERSION-linux-amd64.tar.gz"
+          tar -xzf sing-box.tar.gz --strip-components=1 --wildcards '*/sing-box'
+          ls app/build/generated-configs/*.json
+          for config in app/build/generated-configs/*.json; do
+            [ "$(basename "$config")" = xray-process.json ] && continue
+            echo "checking $config"
+            ./sing-box check -c "$config"
+          done
+          # The Android builds need Android's loader, so the same Xray version's Linux build checks it.
+          curl -fsSL -o xray-linux.zip "https://github.com/XTLS/Xray-core/releases/download/v26.10.21/Xray-linux-64.zip"
+          echo "0eec3ed4163c273d8c8bf821f7d219e257921cf584aa3fb970715e458e631978  xray-linux.zip" | sha256sum -c -
+          unzip -o -q xray-linux.zip xray -d xray-linux
+          xray-linux/xray run -test -c app/build/generated-configs/xray-process.json
+      - name: Build the APKs
+        run: gradle --no-daemon :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Show the APK sizes
+        run: find app/build/outputs/apk -name '*.apk' -exec ls -l {} +
+      - name: Upload the release APKs (unsigned)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bridge-android-release-unsigned
+          path: app/build/outputs/apk/release/*.apk
+          compression-level: 0
+      - name: Upload the test APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/androidTest/debug/*.apk
+          compression-level: 0
+          retention-days: 7
+      - name: Show the test report if something failed
+        if: failure()
+        run: find app/build/test-results -name '*.xml' -exec grep -l '<failure' {} + | xargs -r cat
+
+  emulator:
+    name: Connect on an emulator
+    runs-on: ubuntu-latest
+    needs: apk
+    steps:
+      - uses: actions/checkout@v5
+      - name: Get the test APKs
+        uses: actions/download-artifact@v5
+        with:
+          name: test-apks
+          path: apks
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start a VLESS server the emulator reaches at 10.0.2.2
+        run: |
+          curl -fsSL -o sing-box.tar.gz "https://github.com/SagerNet/sing-box/releases/download/v$SING_BOX_VERSION/sing-box-$SING_BOX_VERSION-linux-amd64.tar.gz"
+          tar -xzf sing-box.tar.gz --strip-components=1 --wildcards '*/sing-box'
+          cat > server.json <<EOF
+          {
+            "log": { "level": "info", "output": "server.log" },
+            "inbounds": [{ "type": "vless", "tag": "vless-in", "listen": "0.0.0.0", "listen_port": 10808, "users": [{ "uuid": "$TEST_UUID" }] }],
+            "outbounds": [{ "type": "direct" }]
+          }
+          EOF
+          nohup ./sing-box run -c server.json > server.out 2>&1 &
+          sleep 2
+          cat server.out
+      # A server only Xray can run: VLESS over xhttp with REALITY (borrowing www.google.com's certificate).
+      - name: Start an Xray server (xhttp + REALITY) on 10809
+        run: |
+          curl -fsSL -o xray.zip "https://github.com/XTLS/Xray-core/releases/download/v26.10.21/Xray-linux-64.zip"
+          echo "0eec3ed4163c273d8c8bf821f7d219e257921cf584aa3fb970715e458e631978  xray.zip" | sha256sum -c -
+          unzip -o -q xray.zip xray -d xray-server
+          keys=$(xray-server/xray x25519)
+          private=$(echo "$keys" | awk -F': ' 'NR==1{print $2}')
+          public=$(echo "$keys" | awk -F': ' 'NR==2{print $2}')
+          echo "REALITY_PUBLIC_KEY=$public" >> "$GITHUB_ENV"
+          cat > xray-server.json <<EOF
+          {
+            "log": { "loglevel": "info", "access": "xray-server.log", "error": "xray-server.log" },
+            "inbounds": [{
+              "listen": "0.0.0.0", "port": 10809, "protocol": "vless",
+              "settings": { "clients": [{ "id": "$TEST_UUID" }], "decryption": "none" },
+              "streamSettings": {
+                "network": "xhttp", "xhttpSettings": { "path": "/bridge" },
+                "security": "reality",
+                "realitySettings": { "target": "www.google.com:443", "serverNames": ["www.google.com"], "privateKey": "$private", "shortIds": [""] }
+              }
+            }],
+            "outbounds": [{ "protocol": "freedom" }]
+          }
+          EOF
+          nohup xray-server/xray run -c xray-server.json > xray-server.out 2>&1 &
+          sleep 2
+          cat xray-server.out
+      - name: Run the tests on Android 14
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash .github/emulator-test.sh
+      # Traffic from the VPN reaches the server by address, not by name, so look for either.
+      - name: The server saw the test's traffic
+        run: |
+          ips=$( (getent ahostsv4 example.com | awk '{print $1}'; curl -fsS -H 'accept: application/dns-json' 'https://1.1.1.1/dns-query?name=example.com&type=A' | grep -oE '"data":"[0-9.]+"' | cut -d'"' -f4) | sort -u)
+          echo "example.com is at: $ips"
+          pattern="example\.com$(for ip in $ips; do printf '|%s:443' "${ip//./[.]}"; done)"
+          grep -cE "$pattern" server.log
+          grep -qE "$pattern" server.log
+      - name: The Xray server saw the Xray test's traffic
+        run: |
+          grep -E "accepted|example" xray-server.log | tail -5
+          grep -qE "accepted .*(example\.com|:443)" xray-server.log
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-logs
+          path: |
+            server.log
+            server.out
+            xray-server.log
+            xray-server.out
+            instrument.txt
+            logcat.txt
+          retention-days: 7
+      - name: Keep the screenshots of every page
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+          retention-days: 7

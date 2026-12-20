@@ -1,0 +1,68 @@
+name: Release
+
+# Publishes a GitHub Release for the version in app/build.gradle.kts, with both
+# APKs served from the author's site attached: the universal file
+# (downloads.vahidgheiby.cv/vahid-vpn.apk) as VahidVPN-<version>-universal.apk and
+# the arm64-v8a file (vahid-vpn-arm64-v8a.apk) as VahidVPN-<version>-arm64-v8a.apk
+# (the names the in-app updater looks for). Runs on every push to main and does
+# nothing when that version's release already exists, so future versions only
+# need a versionName bump plus the new APK on the site.
+# It also restores the binary images (docs screenshots, launcher icons) from
+# the author's site when they are missing, since they cannot be pushed as text.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore binary images if missing
+        run: |
+          if [ ! -f docs/hero-fa.png ]; then
+            curl -fsSL -o /tmp/vahid-vpn-images.tar.gz https://downloads.vahidgheiby.cv/vahid-vpn-images.tar.gz
+            tar -xzf /tmp/vahid-vpn-images.tar.gz
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs app/src/main/res/drawable-nodpi app/src/main/res/font
+            git commit -m "Add docs screenshots and launcher icons"
+            git push
+          fi
+      - name: Create the release for the current version if it does not exist
+        run: |
+          version=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          echo "version: $version"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "release v$version already exists"
+            exit 0
+          fi
+          curl -fsSL -o "VahidVPN-$version-universal.apk" https://downloads.vahidgheiby.cv/vahid-vpn.apk
+          curl -fsSL -o "VahidVPN-$version-arm64-v8a.apk" https://downloads.vahidgheiby.cv/vahid-vpn-arm64-v8a.apk
+          ls -lh "VahidVPN-$version-universal.apk" "VahidVPN-$version-arm64-v8a.apk"
+          {
+            echo "## Vahid VPN Bridge $version"
+            echo
+            echo "کلاینت اندروید شخصی وحید غیبی — [vahidgheiby.ir](https://vahidgheiby.ir)"
+            echo
+            echo "- سه حالت اتصال: سرویس رایگان مستقیم، کانفیگ مستقیم، و Proxy chain (سرویس اول + کانفیگ شخصی، خروجی آی‌پی سرور شخصی)"
+            echo "- تعویض خودکار سرویس اول در chain اگر وصل نشود یا کانفیگ از داخل آن جواب ندهد"
+            echo "- Firefox VPN با هستهٔ رسمی Arman؛ اگر مستقیم جواب ندهد از داخل WARP وصل می‌شود"
+            echo "- تست سرعت اتصال فعلی در داشبورد"
+            echo "- رابط فارسی/انگلیسی، حالت روشن/تیره؛ هیچ کانفیگی هاردکد نشده است"
+            echo "- کانال‌های تلگرام: https://t.me/Bridge_solution و https://t.me/fcsignal_crypto (وحید غیبی)"
+            echo
+            echo "نصب: فایل universal برای همهٔ گوشی‌هاست؛ فایل arm64-v8a سبک‌تر و برای بیشتر گوشی‌های امروزی است. روی نسخهٔ قبلی نصب می‌شود و کانفیگ‌ها می‌ماند."
+            echo "لینک مستقیم universal: https://downloads.vahidgheiby.cv/vahid-vpn.apk"
+            echo "لینک مستقیم arm64-v8a: https://downloads.vahidgheiby.cv/vahid-vpn-arm64-v8a.apk"
+          } > /tmp/release-notes.md
+          gh release create "v$version" "VahidVPN-$version-universal.apk" "VahidVPN-$version-arm64-v8a.apk" \
+            --title "Vahid VPN Bridge $version" \
+            --notes-file /tmp/release-notes.md
