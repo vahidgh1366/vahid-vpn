@@ -147,6 +147,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (savedInstanceState == null) {
             handleIncoming(intent)
+            model.refreshAccountOnStart()
             model.updateSubscriptions(onlyStale = true)
             model.checkForUpdate()
             if (!isTelevision()) model.offerBackground()

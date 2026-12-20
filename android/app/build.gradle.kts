@@ -14,12 +14,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.m4hdisa.bridge.chain"
+        applicationId = "io.github.m4hdisa.bridge.chain.private"
         // libbox.aar is built for Android 7 and up.
         minSdk = 24
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.7.4"
+        versionCode = 30
+        versionName = "0.10.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

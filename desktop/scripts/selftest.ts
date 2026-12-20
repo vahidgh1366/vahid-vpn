@@ -9,6 +9,7 @@ import { describeLink, extractLinks, parseLink } from '../src/main/parser'
 import { buildConfig, buildTestConfig, serverTag } from '../src/main/config'
 import { appSlots, buildPerAppConfig, perAppName } from '../src/main/perapp'
 import { usageFromNames } from '../src/main/subscription'
+import { accountErrorMessage, checkCredentials, parseAccountMe, validChannelUrl } from '../src/main/account'
 import { isNewer } from '../src/shared/version'
 import { normalizeSite, siteDomains } from '../src/shared/sites'
 import { handoffCandidates, isPublicIPv4 } from '../src/main/handoff'
@@ -342,6 +343,29 @@ for (const [label, links, gb, days] of nameCases) {
   const gotDays = u?.expire ? Math.ceil((u.expire * 1000 - Date.now()) / 86400000) : undefined
   if (gotGb === gb && gotDays === days) ok(label)
   else fail(label, `got ${gotGb} GB / ${gotDays} days`)
+}
+
+console.log('\nPrivate account panel answers')
+{
+  const me = parseAccountMe({ username: 'vahid', subscription_url: 'https://panel.example/sub/x', channel_url: 'https://t.me/example', announcement: { id: 7, title: 'Hi', body: 'Body', updated_at: '2026-12-20' }, enabled: true })
+  if (me.username === 'vahid' && me.subscriptionUrl?.endsWith('/x') && me.channelUrl === 'https://t.me/example' && me.announcement?.id === 7 && me.enabled) ok('full /api/me')
+  else fail('full /api/me', JSON.stringify(me))
+  const bare = parseAccountMe({ username: 'u2', subscription_url: null, channel_url: null, announcement: null, enabled: false })
+  if (bare.subscriptionUrl === null && bare.channelUrl === 'https://t.me/fcsignal_crypto' && bare.announcement === null && !bare.enabled) ok('no subscription, channel falls back')
+  else fail('bare /api/me', JSON.stringify(bare))
+  const bad = parseAccountMe({ username: 'u3', subscription_url: 'javascript:alert(1)', channel_url: 'http://t.me/x', announcement: { title: 'no id' } })
+  if (bad.subscriptionUrl === null && bad.channelUrl === 'https://t.me/fcsignal_crypto' && bad.announcement === null) ok('unsafe subscription/channel/announcement dropped')
+  else fail('unsafe /api/me', JSON.stringify(bad))
+  if (validChannelUrl('https://t.me/fcsignal_crypto') === 'https://t.me/fcsignal_crypto') ok('channel url kept')
+  else fail('channel url', validChannelUrl('https://t.me/fcsignal_crypto'))
+  if (accountErrorMessage(409, { error: 'taken!' }) === 'taken!' && accountErrorMessage(401, undefined).includes('Wrong')) ok('panel error text preferred, plain fallback')
+  else fail('account errors', accountErrorMessage(409, { error: 'taken!' }))
+  let threw = 0
+  for (const [u, pw, reg] of [['ab', 'password1', true], ['has space', 'password1', true], ['good_name', 'short', true]] as const) {
+    try { checkCredentials(u, pw, reg) } catch { threw++ }
+  }
+  if (threw === 3 && checkCredentials(' good_name ', 'short', false).username === 'good_name') ok('credential checks (register stricter than login)')
+  else fail('credential checks', `threw ${threw}`)
 }
 
 console.log('\nUpdate version comparison')

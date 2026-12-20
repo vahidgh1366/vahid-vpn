@@ -1,5 +1,5 @@
-appId: ir.vahidgheiby.vahid-vpn-bridge
-productName: Vahid VPN Bridge
+appId: ir.vahidgheiby.vahid-vpn-bridge-private
+productName: Vahid VPN Bridge Private
 directories:
   output: dist
 files:
@@ -28,18 +28,19 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   include: build/installer.nsh
-  shortcutName: Vahid VPN Bridge
-  artifactName: Vahid-VPN-Bridge-Setup-${version}-windows-${arch}.${ext}
+  shortcutName: Vahid VPN Bridge Private
+  artifactName: Vahid-VPN-Bridge-Private-Setup-${version}-windows-${arch}.${ext}
 linux:
+  executableName: vahid-vpn-bridge-private
   target:
     - deb
     - AppImage
     - rpm
   icon: resources/icon.png
   category: Network
-  synopsis: "Vahid VPN Bridge by Vahid Gheiby - free services, own configs, Proxy Chain"
+  synopsis: "Vahid VPN Bridge Private by Vahid Gheiby - free services, own configs, Proxy Chain"
   description: |
-    Vahid VPN Bridge (creator: Vahid Gheiby / وحید غیبی, vahidgheiby.ir).
+    Vahid VPN Bridge Private (creator: Vahid Gheiby / وحید غیبی, vahidgheiby.ir).
     Free services, your own V2Ray/Xray/sing-box configs and subscriptions,
     Proxy Chain (free first, then your personal config; exit IP is your server),
     default chain config and speed test. No personal config is hardcoded.
@@ -50,10 +51,10 @@ linux:
   extraResources:
     - from: resources-linux
       to: .
-  artifactName: Vahid-VPN-Bridge-${version}-linux-${arch}.${ext}
+  artifactName: Vahid-VPN-Bridge-Private-${version}-linux-${arch}.${ext}
 deb:
   afterInstall: build/linux-after-install.sh
 rpm:
   afterInstall: build/linux-after-install.sh
 appImage:
-  artifactName: Vahid-VPN-Bridge-${version}-linux-${arch}.AppImage
+  artifactName: Vahid-VPN-Bridge-Private-${version}-linux-${arch}.AppImage

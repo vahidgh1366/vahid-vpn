@@ -38,7 +38,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,6 +64,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -334,6 +341,7 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
         AppHeader(stringResource(R.string.settings_title), { HeaderTile(Icons.GearSixFill) })
         Spacer(Modifier.height(10.dp))
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            AccountGroup(model)
             SetGroup("VPN") {
                 Column(Modifier.padding(14.dp)) {
                     Segmented(
@@ -385,12 +393,12 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
                 val context = androidx.compose.ui.platform.LocalContext.current
                 LinkRow(Icons.Send, stringResource(R.string.telegram_channel_bridge), "t.me/Bridge_solution") { openTelegram(context, TELEGRAM_CHANNEL) }
                 HorizontalDivider(color = Bridge.border)
-                LinkRow(Icons.Send, stringResource(R.string.telegram_channel_vahid), "t.me/fcsignal_crypto") { openTelegram(context, TELEGRAM_CHANNEL_VAHID) }
+                LinkRow(Icons.Send, stringResource(R.string.telegram_channel_vahid), model.accountChannel.removePrefix("https://")) { openTelegram(context, model.accountChannel) }
                 HorizontalDivider(color = Bridge.border)
                 val update = model.update
                 LinkRow(
                     Icons.Download,
-                    update.info?.let { stringResource(R.string.update_to, it.version) } ?: stringResource(R.string.update_check),
+                    stringResource(R.string.private_download),
                     when {
                         model.checkingUpdate -> stringResource(R.string.update_checking)
                         update is UpdateState.Downloading -> stringResource(R.string.update_downloading, (update.done * 100).toInt())
@@ -429,6 +437,70 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
                     Text(stringResource(R.string.privacy_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
                     Text(stringResource(R.string.privacy_hint), style = MaterialTheme.typography.bodySmall)
                 }
+            }
+        }
+    }
+}
+
+/** Private edition: panel account — register / sign in here, subscription and announcement from the panel. */
+@Composable
+private fun AccountGroup(model: AppModel) {
+    var username by remember { mutableStateOf(model.accountUsername) }
+    var password by remember { mutableStateOf("") }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Bridge.brand, unfocusedBorderColor = Bridge.input, cursorColor = Bridge.brand,
+    )
+    SetGroup(stringResource(R.string.account_title)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (model.announcementTitle.isNotEmpty() || model.announcementBody.isNotEmpty()) {
+                Text("📣 " + stringResource(R.string.account_announcement), style = MaterialTheme.typography.titleSmall)
+                if (model.announcementTitle.isNotEmpty()) Text(model.announcementTitle, style = MaterialTheme.typography.bodyMedium)
+                if (model.announcementBody.isNotEmpty()) Text(model.announcementBody, style = MaterialTheme.typography.bodySmall)
+                HorizontalDivider(color = Bridge.border)
+            }
+            if (model.accountLoggedIn) {
+                Text(stringResource(R.string.account_signed_in_as, model.accountUsername), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (model.accountHasSubscription) stringResource(R.string.account_has_sub, model.accountServers)
+                    else stringResource(R.string.account_no_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { model.refreshAccount(manual = true) }, enabled = !model.accountBusy, shape = ItemShape) {
+                        Text(if (model.accountBusy) stringResource(R.string.account_working) else stringResource(R.string.account_refresh))
+                    }
+                    OutlinedButton(onClick = { model.accountLogout() }, enabled = !model.accountBusy, shape = ItemShape) {
+                        Text(stringResource(R.string.account_logout))
+                    }
+                }
+            } else {
+                Text(stringResource(R.string.account_hint), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = username, onValueChange = { username = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.account_username)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    colors = fieldColors, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it }, singleLine = true,
+                    label = { Text(stringResource(R.string.account_password)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    colors = fieldColors, modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { model.accountLogin(username, password) },
+                        enabled = !model.accountBusy, shape = ItemShape,
+                    ) { Text(if (model.accountBusy) stringResource(R.string.account_working) else stringResource(R.string.account_login)) }
+                    OutlinedButton(
+                        onClick = { model.accountRegister(username, password) },
+                        enabled = !model.accountBusy, shape = ItemShape,
+                    ) { Text(stringResource(R.string.account_register)) }
+                }
+            }
+            model.accountError?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Bridge.brand)
             }
         }
     }

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Download, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { AppWindow, GearSix, Gauge, GlobeHemisphereWest, Scroll, SquaresFour, type Icon as PhosphorIcon } from '@phosphor-icons/react'
+import { AppWindow, GearSix, Gauge, GlobeHemisphereWest, Scroll, SquaresFour, UserCircle, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { toast } from 'sonner'
-import type { AppState, CoreStatus, LogLine, TrafficStats, UpdateStatus } from '../../shared/types'
+import type { AccountInfo, AppState, CoreStatus, LogLine, TrafficStats, UpdateStatus } from '../../shared/types'
 import { errorMessage, speed } from './format'
 import { cn } from '@/lib/utils'
 import { isRtl, setLanguage, t } from './i18n'
 import { BridgeLogo, Flag, StatusDot, WarpMark, warpLocation, type Tone } from '@/components/common'
 import { hopName } from '@/components/Ways'
 import { Toaster } from '@/components/ui/misc'
-import { TelegramInvite } from '@/components/TelegramInvite'
+import { TelegramInvite, setVahidChannel } from '@/components/TelegramInvite'
+import { AnnouncementDialog } from '@/components/AnnouncementDialog'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,10 +20,11 @@ import { Apps } from './pages/Apps'
 import { Logs } from './pages/Logs'
 import { Tools } from './pages/Tools'
 import { SettingsPage } from './pages/Settings'
+import { AccountPage } from './pages/Account'
 
 export const api = window.bridge
 
-export type Page = 'home' | 'servers' | 'apps' | 'tools' | 'logs' | 'settings'
+export type Page = 'home' | 'servers' | 'account' | 'apps' | 'tools' | 'logs' | 'settings'
 
 export interface PageProps {
   state: AppState
@@ -30,6 +32,8 @@ export interface PageProps {
   stats?: TrafficStats
   logs: LogLine[]
   update: UpdateStatus
+  /** Private edition: the signed-in account (no token; see AccountInfo). */
+  account: AccountInfo
   /** Runs an action; shows its error, or the success message if given, as a toast. */
   run: <T>(fn: () => Promise<T>, success?: (r: T) => string | undefined) => Promise<void>
   /** Opens a page; `tab` picks one of its tabs (the Logs page: "apps"). */
@@ -42,6 +46,7 @@ export interface PageProps {
 const NAV: { id: Page; label: string; icon: PhosphorIcon }[] = [
   { id: 'home', label: 'Dashboard', icon: SquaresFour },
   { id: 'servers', label: 'Servers', icon: GlobeHemisphereWest },
+  { id: 'account', label: 'Account', icon: UserCircle },
   { id: 'apps', label: 'Apps', icon: AppWindow },
   { id: 'tools', label: 'Tools', icon: Gauge },
   { id: 'logs', label: 'Logs', icon: Scroll },
@@ -148,12 +153,21 @@ export function App() {
     state: 'idle',
     current: ''
   })
+  const [account, setAccount] = useState<AccountInfo>({
+    loggedIn: false,
+    enabled: true,
+    hasSubscription: false,
+    subscriptionServers: 0,
+    channelUrl: 'https://t.me/fcsignal_crypto',
+    announcement: null
+  })
 
   useEffect(() => {
     void api.getState().then(setState)
     void api.getStatus().then(setStatus)
     void api.getLogs().then(setLogs)
     void api.getUpdate().then(setUpdate)
+    void api.accountGet().then(setAccount).catch(() => undefined)
     const offs = [
       api.onState(setState),
       api.onStatus((s) => {
@@ -171,10 +185,14 @@ export function App() {
         })
         void api.getLogs().then(setLogs)
       }),
-      api.onUpdate(setUpdate)
+      api.onUpdate(setUpdate),
+      api.onAccount(setAccount)
     ]
     return () => offs.forEach((off) => off())
   }, [])
+
+  // The panel's channel replaces Vahid's Telegram link everywhere it is opened.
+  useEffect(() => setVahidChannel(account.channelUrl), [account.channelUrl])
 
   const run = useCallback<PageProps['run']>(async (fn, success) => {
     try {
@@ -195,6 +213,7 @@ export function App() {
     stats,
     logs,
     update,
+    account,
     run,
     go: (p: Page, t?: string) => {
       setPage(p)
@@ -230,7 +249,7 @@ export function App() {
             <div className="mb-6 flex items-center gap-2.5 px-2">
               <BridgeLogo className="size-8 drop-shadow-[0_4px_14px_color-mix(in_oklch,var(--primary)_40%,transparent)]" />
               <div className="min-w-0 flex-1 leading-tight">
-                <div className="text-[15px] font-semibold tracking-[-0.02em]">{'Vahid VPN Bridge'}</div>
+                <div className="text-[15px] font-semibold tracking-[-0.02em]">{t('Vahid VPN Bridge Private')}</div>
                 {update.current && <div className="text-muted-foreground tabular text-[11px]" dir="ltr">v{update.current}</div>}
               </div>
               <Tooltip>
@@ -325,6 +344,7 @@ export function App() {
           <div key={page} className="animate-page-in mx-auto max-w-5xl px-8 pt-5 pb-7">
             {page === 'home' && <Home {...props} />}
             {page === 'servers' && <Servers {...props} />}
+            {page === 'account' && <AccountPage {...props} />}
             {page === 'apps' && <Apps {...props} />}
             {page === 'logs' && <Logs {...props} />}
             {page === 'tools' && <Tools {...props} />}
@@ -333,7 +353,8 @@ export function App() {
         </main>
       </div>
       <Toaster />
-      <TelegramInvite />
+      <TelegramInvite channelUrl={account.channelUrl} />
+      <AnnouncementDialog account={account} dismiss={(id) => void run(() => api.accountDismissAnnouncement(id))} />
     </TooltipProvider>
   )
 }
@@ -366,7 +387,7 @@ function UpdateCard({ update, run, collapsed }: { update: UpdateStatus; run: Pag
         {t('Update available')}
       </div>
       <div className="text-muted-foreground mt-0.5 flex items-center justify-between gap-2">
-        <span>{'Vahid VPN Bridge'}{" "}{u.version}</span>
+        <span>{t('Vahid VPN Bridge Private')}{" "}{u.version}</span>
         <button className="hover:text-brand cursor-pointer underline-offset-2 hover:underline" onClick={() => run(() => api.openUpdatePage())}>
           {t('What\'s new')}
         </button>

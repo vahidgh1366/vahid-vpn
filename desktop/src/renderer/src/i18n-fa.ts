@@ -984,6 +984,72 @@ export const fa: Record<string, string> = {
   "This domain isn't in the Cloudflare account, or the token may not use it": 'این دامنه در حساب Cloudflare نیست، یا توکن اجازه‌ی استفاده از آن را ندارد',
   'This name is already in use; choose another, such as a new subdomain': 'این نام الان در حال استفاده است؛ نام دیگری انتخاب کنید، مثلاً یک زیردامنه‌ی تازه',
 
+  // Private edition: account
+  Account: 'حساب کاربری',
+  'Vahid VPN Bridge Private': 'Vahid VPN Bridge خصوصی',
+  Announcement: 'اطلاعیه',
+  'Got it': 'فهمیدم',
+  'Sign in with your account and your own subscription is added by itself, in the “My subscription” group. No config is built into this app.':
+    'با حسابتان وارد شوید تا اشتراک خودتان به‌صورت خودکار در گروه «اشتراک من» اضافه شود. هیچ کانفیگی داخل این برنامه ساخته نشده است.',
+  'Account sync problem': 'مشکل در همگام‌سازی حساب',
+  'Signed in on this computer': 'روی این کامپیوتر وارد شده‌اید',
+  'Account active': 'حساب فعال',
+  'Account disabled': 'حساب غیرفعال',
+  'Subscription active': 'اشتراک فعال',
+  'No subscription yet': 'هنوز اشتراکی نیست',
+  'My subscription': 'اشتراک من',
+  servers: 'سرور',
+  'Not added yet': 'هنوز اضافه نشده',
+  'Last sync': 'آخرین همگام‌سازی',
+  'Syncing…': 'در حال همگام‌سازی…',
+  'Not synced yet': 'هنوز همگام نشده',
+  'Your account is disabled. Ask Vahid on Telegram to enable it, then press Refresh.':
+    'حساب شما غیرفعال است. در تلگرام از وحید بخواهید فعالش کند، بعد «به‌روزرسانی» را بزنید.',
+  'No subscription is attached to your account yet. When Vahid adds one, press Refresh and it appears here by itself.':
+    'هنوز اشتراکی به حسابتان وصل نشده است. وقتی وحید اشتراک را اضافه کرد، «به‌روزرسانی» را بزنید تا خودش اینجا بیاید.',
+  'Refresh account and subscription': 'به‌روزرسانی حساب و اشتراک',
+  'Account and subscription refreshed': 'حساب و اشتراک به‌روزرسانی شد',
+  'Go to servers': 'رفتن به سرورها',
+  'Signed out': 'از حساب خارج شدید',
+  'Signing out removes the “My subscription” group from this computer. Your other servers and settings stay.':
+    'با خروج از حساب، گروه «اشتراک من» از این کامپیوتر پاک می‌شود. بقیه‌ی سرورها و تنظیماتتان می‌مانند.',
+  'Create your account': 'ساخت حساب کاربری',
+  'Sign in to your account': 'ورود به حساب کاربری',
+  'Pick a username and password. Your subscription is attached to this account by Vahid.':
+    'یک نام کاربری و رمز عبور انتخاب کنید. اشتراک شما توسط وحید به همین حساب وصل می‌شود.',
+  'Use the username and password you registered with.': 'با همان نام کاربری و رمزی وارد شوید که ثبت‌نام کرده‌اید.',
+  Register: 'ثبت‌نام',
+  Username: 'نام کاربری',
+  '3 to 32 characters, no spaces. English letters and numbers are safest.':
+    '۳ تا ۳۲ نویسه، بدون فاصله. حروف و اعداد انگلیسی امن‌تر است.',
+  'Hide password': 'پنهان کردن رمز',
+  'Show password': 'نمایش رمز',
+  'At least 8 characters. Keep it somewhere safe; there is no password recovery in the app.':
+    'حداقل ۸ نویسه. آن را جای امنی نگه دارید؛ بازیابی رمز داخل برنامه وجود ندارد.',
+  'Create account and sign in': 'ساخت حساب و ورود',
+  'How it works': 'چطور کار می‌کند؟',
+  'Register here once, or sign in if you already have an account.':
+    'یک بار اینجا ثبت‌نام کنید، یا اگر حساب دارید وارد شوید.',
+  'Vahid attaches your subscription to your account; press Refresh and your servers appear in the “My subscription” group.':
+    'وحید اشتراک را به حسابتان وصل می‌کند؛ «به‌روزرسانی» را بزنید تا سرورهایتان در گروه «اشتراک من» بیایند.',
+  'Pick a server on the Servers page and connect. If your subscription changes, Refresh brings the new one.':
+    'در صفحه‌ی سرورها یک سرور انتخاب کنید و وصل شوید. اگر اشتراکتان عوض شد، «به‌روزرسانی» اشتراک تازه را می‌آورد.',
+  'Forgot your password, or your account is disabled? Message Vahid on Telegram.':
+    'رمزتان را فراموش کرده‌اید یا حسابتان غیرفعال است؟ در تلگرام به وحید پیام بدهید.',
+  'Refresh now': 'همین حالا به‌روزرسانی کن',
+  'Set by your account panel': 'از پنل حساب شما تعیین شده',
+  'Username: 3 to 32 characters, no spaces': 'نام کاربری: ۳ تا ۳۲ نویسه، بدون فاصله',
+  'Enter your password': 'رمز عبورتان را وارد کنید',
+  'Password: at least 8 characters': 'رمز عبور: حداقل ۸ نویسه',
+  'Password is too long': 'رمز عبور بیش از حد طولانی است',
+  'Wrong username or password, or the session has expired': 'نام کاربری یا رمز اشتباه است، یا نشست شما تمام شده است',
+  'This account is disabled': 'این حساب غیرفعال است',
+  'That username is already taken': 'این نام کاربری قبلاً گرفته شده است',
+  'Too many tries; wait a little and try again': 'تلاش‌ها زیاد شد؛ کمی صبر کنید و دوباره امتحان کنید',
+  'The account server has a problem right now; try again later': 'سرور حساب الان مشکل دارد؛ بعداً دوباره امتحان کنید',
+  'The account server sent an answer Bridge could not read': 'سرور حساب پاسخی فرستاد که برنامه نتوانست بخواند',
+  'Your session has expired; sign in again': 'نشست شما تمام شده است؛ دوباره وارد شوید',
+
   // Time
   '{time} ago': '{time} پیش'
 }

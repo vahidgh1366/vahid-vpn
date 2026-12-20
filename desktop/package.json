@@ -1,8 +1,8 @@
 {
-  "name": "vahid-vpn-bridge",
-  "productName": "Vahid VPN Bridge",
-  "version": "0.9.1",
-  "description": "Vahid VPN Bridge by وحید غیبی (vahidgheiby.ir): free services, V2Ray/Xray/sing-box configs and subscriptions, Proxy Chain (free first, then your own config) and speed test. Based on Bridge (GPL-3.0).",
+  "name": "vahid-vpn-bridge-private",
+  "productName": "Vahid VPN Bridge Private",
+  "version": "0.10.0",
+  "description": "Vahid VPN Bridge Private (نسخه خصوصی) by وحید غیبی (vahidgheiby.ir): account sign-in with your own subscription from the panel, free services, V2Ray/Xray/sing-box configs, Proxy Chain and speed test. Based on Bridge (GPL-3.0).",
   "main": "./out/main/index.js",
   "private": true,
   "license": "GPL-3.0-or-later",
@@ -60,5 +60,6 @@
     "tw-animate-css": "1.4.0",
     "typescript": "5.9.3",
     "vite": "7.3.7"
-  }
+  },
+  "homepage": "https://vahidgheiby.ir"
 }

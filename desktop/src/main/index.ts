@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, safeStorage, shell, Tray } from 'electron'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -13,9 +13,10 @@ import { byPublicScore, publicScore } from '../shared/publicscore'
 import { installPerAppDriver, perAppDriverReady, removeOldProxiFyre, restoreDns } from './perapp'
 import { Store } from './store'
 import { fetchSubscription, SubscriptionAnswer, type SubscriptionResult } from './subscription'
+import { ACCOUNT_SUBSCRIPTION_NAME, AccountAnswer, accountLogin, accountLogout, accountMe, accountRegister, checkCredentials, validChannelUrl } from './account'
 import { forgetLan } from './lan'
 import { clearSystemProxy, flushDns, isAdmin, listProcesses, relaunchAsAdmin, stopLeftoverEngines } from './system'
-import { checkForUpdate, latestRelease, runInstaller, type Release } from './updater'
+import { latestRelease, runInstaller, type Release } from './updater'
 import { downloadTo, type Fetcher } from './download'
 import { CloudflareError, makeCloudServer } from './cloudflare'
 import { KIT_MAX_BYTES, kitReadme, readKit, type Kit } from './kit'
@@ -26,7 +27,7 @@ import { dnsServerScript } from './ownways'
 import { canNest, FREE_KINDS, hopsKey, INNER_KINDS, OWN_KINDS, waysToTest, wayTitle, type FreeKind, type Hop, type OwnKind, type Relay } from '../shared/ways'
 import { normalizeSite } from '../shared/sites'
 import { AUTO_SERVER, PSIPHON_REGIONS, usesTun } from '../shared/types'
-import type { AppRule, AppState, CoreStatus, DnsSetup, Engine, ImportResult, LogLine, PlacesKind, RunningProcess, ServerProfile, Settings, SkippedConfig, SpeedTestStatus, PrepareInfo, KitResult, Subscription, TrafficStats, UpdateStatus, WarpOptions } from '../shared/types'
+import type { AccountInfo, AccountMe, AppRule, AppState, CoreStatus, DnsSetup, Engine, ImportResult, LogLine, PlacesKind, RunningProcess, ServerProfile, Settings, SkippedConfig, SpeedTestStatus, PrepareInfo, KitResult, Subscription, TrafficStats, UpdateStatus, WarpOptions } from '../shared/types'
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -82,6 +83,12 @@ function resync(): void {
 }
 
 /** Servers being pinged right now, so their latency shows a loading animation. */
+/** The state the window sees: everything except the account (its token never leaves the main process). */
+function publicState(): AppState {
+  const { account: _account, ...rest } = store.state
+  return { ...rest, pinging: [...pinging], publicStatus, preparing }
+}
+
 const pinging = new Set<string>()
 let publicStatus: AppState['publicStatus']
 let preparing: AppState['preparing']
@@ -93,7 +100,7 @@ function setSpeedTest(s: SpeedTestStatus): void {
 }
 
 function pushState(): void {
-  send('state', { ...store.state, pinging: [...pinging], publicStatus, preparing })
+  send('state', publicState())
   updateTray()
 }
 
@@ -180,7 +187,7 @@ function discordActivity(): DiscordActivity | null {
     timestamps: s.state === 'running' && s.startedAt ? { start: s.startedAt } : undefined,
     assets: {
       large_image: DISCORD_ICON,
-      large_text: `Vahid VPN Bridge ${app.getVersion()}`,
+      large_text: `Vahid VPN Bridge Private ${app.getVersion()}`,
       ...badge
     },
     buttons: [{ label: 'Vahid VPN Bridge', url: 'https://vahidgheiby.ir' }]
@@ -714,7 +721,7 @@ async function reach<T>(what: string, open: boolean, use: (get: Fetcher, signal?
     // net.fetch uses Chromium's network stack, so it follows the Windows proxy settings.
     return await use((url, init) => net.fetch(url, init))
   } catch (e) {
-    if ((!core.vpnPort && !open) || e instanceof CloudflareError) throw e
+    if ((!core.vpnPort && !open) || e instanceof CloudflareError || e instanceof AccountAnswer) throw e
     core.log(`${what}: no answer directly (${e instanceof Error ? e.message : e}), trying ${core.vpnPort ? 'through the VPN' : 'every other way'}`)
     return core.withAnyWay((port, signal) => use(fetcherVia(port), signal))
   }
@@ -725,20 +732,12 @@ async function downloadInstaller(r: Pick<Release, 'installerUrl' | 'size' | 'sha
   await reach('Bridge download', true, (get, signal) => downloadTo(r.installerUrl!, file, get, { size: r.size, sha256: r.sha256, signal, onProgress }))
 }
 
-/** Background checks stay quiet on failure (no internet, GitHub blocked); the UI check shows the error. */
-async function checkUpdate(quiet: boolean): Promise<void> {
-  if (['checking', 'downloading', 'installing'].includes(update.state)) return
-  const before = update
-  setUpdate({ ...update, state: 'checking', error: undefined })
-  try {
-    const result = await reach('Update check', !quiet, (get) => withTime(checkForUpdate(get), 15_000))
-    if (result.update && result.update.version !== before.update?.version) core.log(`Bridge ${result.update.version} is available (this is ${result.current})`)
-    setUpdate(result)
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e)
-    core.log(`Update check failed: ${msg}`, 'warn')
-    setUpdate(quiet ? before : { ...before, state: 'error', error: `Could not check for updates: ${msg}` })
-  }
+/**
+ * Private edition: the public Bridge releases must never replace this build, so there is no
+ * GitHub update check here. New private builds come from Vahid.
+ */
+async function checkUpdate(_quiet: boolean): Promise<void> {
+  setUpdate({ state: 'latest', current: app.getVersion(), checkedAt: Date.now() })
 }
 
 async function installUpdate(): Promise<void> {
@@ -960,7 +959,7 @@ function handle(channel: string, fn: (...args: any[]) => unknown): void {
   ipcMain.handle(channel, (_e, ...args) => fn(...args))
 }
 
-handle('getState', () => store.state)
+handle('getState', () => publicState())
 handle('getStatus', () => core.status)
 handle('getLogs', () => core.logs)
 
@@ -985,6 +984,224 @@ async function addSubscription(name: string, url: string): Promise<ImportResult>
   pushState()
   return refreshSubscription(id)
 }
+
+// ---------- private account (panel.vahidgheiby.cv) ----------
+//
+// Sign in once; the panel then says what this account's subscription is, which Telegram
+// channel to show and whether there is an announcement. The subscription lands in the
+// "اشتراک من" group through the ordinary subscription machinery above. The token stays in
+// the main process: saved in the store (encrypted with the OS keyring when there is one),
+// stripped from the state the window sees, and never sent anywhere but the panel.
+
+let accountError: string | undefined
+let accountSyncing = false
+let accountRun: Promise<AccountInfo> | undefined
+
+function storedAccount(): NonNullable<AppState['account']> {
+  store.state.account ??= {}
+  return store.state.account
+}
+
+function saveToken(token: string): string {
+  try {
+    if (safeStorage.isEncryptionAvailable()) return 'enc:' + safeStorage.encryptString(token).toString('base64')
+  } catch {
+    // No keyring (some Linux setups): fall through to plain, like the config links beside it.
+  }
+  return 'plain:' + token
+}
+
+function readToken(): string | undefined {
+  const saved = store.state.account?.token
+  if (!saved) return undefined
+  try {
+    if (saved.startsWith('enc:')) return safeStorage.decryptString(Buffer.from(saved.slice(4), 'base64')) || undefined
+    if (saved.startsWith('plain:')) return saved.slice(6) || undefined
+  } catch {
+    return undefined
+  }
+  return undefined
+}
+
+function accountInfo(): AccountInfo {
+  const a = store.state.account
+  const group = store.state.subscriptions.find((x) => x.account)
+  const announcement = a?.announcement && String(a.announcement.id) !== String(a.dismissedAnnouncementId ?? '') ? a.announcement : null
+  return {
+    loggedIn: !!readToken(),
+    username: a?.username,
+    enabled: a?.enabled !== false,
+    hasSubscription: !!a?.hasSubscription,
+    subscriptionServers: group ? store.state.servers.filter((x) => x.subscriptionId === group.id).length : 0,
+    channelUrl: validChannelUrl(a?.channelUrl),
+    announcement,
+    lastSyncAt: a?.lastSyncAt,
+    error: accountError,
+    syncing: accountSyncing
+  }
+}
+
+function pushAccount(): AccountInfo {
+  const info = accountInfo()
+  send('account', info)
+  return info
+}
+
+/** Removes the account's subscription group and its servers (logout, or the panel took it away). */
+function removeAccountSubscription(): void {
+  store.update((s) => {
+    const ids = new Set(s.subscriptions.filter((x) => x.account).map((x) => x.id))
+    if (!ids.size) return
+    s.subscriptions = s.subscriptions.filter((x) => !ids.has(x.id))
+    s.servers = s.servers.filter((x) => !x.subscriptionId || !ids.has(x.subscriptionId))
+    if (!s.servers.some((x) => x.id === s.selectedServerId)) s.selectedServerId = s.servers[0]?.id
+  })
+  pushState()
+}
+
+/**
+ * Puts the panel's subscription into "اشتراک من": the same URL is refreshed in place, a
+ * changed URL replaces the group's address, a group the user added by hand with the same
+ * URL is adopted instead of duplicated, and no URL from the panel removes the group.
+ */
+async function syncAccountSubscription(url: string | null): Promise<void> {
+  if (!url) {
+    removeAccountSubscription()
+    return
+  }
+  let group = store.state.subscriptions.find((x) => x.account) ?? store.state.subscriptions.find((x) => x.url === url)
+  if (!group) {
+    group = { id: randomUUID(), name: ACCOUNT_SUBSCRIPTION_NAME, url, account: true }
+    const created = group
+    store.update((s) => s.subscriptions.push(created))
+  } else {
+    const chosen = group
+    store.update((s) => {
+      // Dedupe by URL: other groups pointing at the same address go, with their copies.
+      const dupes = new Set(s.subscriptions.filter((x) => x.id !== chosen.id && x.url === url).map((x) => x.id))
+      s.subscriptions = s.subscriptions.filter((x) => !dupes.has(x.id))
+      if (dupes.size) s.servers = s.servers.filter((x) => !x.subscriptionId || !dupes.has(x.subscriptionId))
+      chosen.name = ACCOUNT_SUBSCRIPTION_NAME
+      chosen.url = url
+      chosen.account = true
+      if (!s.servers.some((x) => x.id === s.selectedServerId)) s.selectedServerId = s.servers[0]?.id
+    })
+  }
+  pushState()
+  const result = await refreshSubscription(group.id)
+  withAutoPing(result, 'account subscription')
+}
+
+/** Saves what /api/me said and brings the subscription group in step with it. */
+async function applyAccountMe(me: AccountMe): Promise<void> {
+  store.update(() => {
+    const a = storedAccount()
+    a.username = me.username
+    a.channelUrl = me.channelUrl
+    a.announcement = me.announcement
+    a.enabled = me.enabled
+    a.hasSubscription = !!me.subscriptionUrl
+    a.lastSyncAt = Date.now()
+  })
+  pushAccount()
+  try {
+    await syncAccountSubscription(me.subscriptionUrl)
+  } catch (e) {
+    // Signed in, but the subscription itself could not be downloaded this time. The group
+    // keeps its lastError; the account page says so and offers Refresh.
+    accountError = e instanceof Error ? e.message : String(e)
+    core.log(`Account subscription: ${accountError}`, 'warn')
+  }
+}
+
+/**
+ * Asks the panel who this is and syncs. Directly first; when the panel can't be reached
+ * that way, through the VPN or another way Bridge opens for it (open: the user is waiting,
+ * or it is the first sync after sign-in). At startup it stays quiet and light: direct or
+ * through the VPN only, and a failure just leaves the last known state.
+ */
+function refreshAccount(open: boolean, report = open): Promise<AccountInfo> {
+  accountRun ??= (async () => {
+    const token = readToken()
+    if (!token) return pushAccount()
+    accountSyncing = true
+    pushAccount()
+    try {
+      const me = await reach('Account', open, (get) => accountMe(get, token))
+      accountError = undefined
+      await applyAccountMe(me)
+    } catch (e) {
+      if (e instanceof AccountAnswer && (e.status === 401 || e.status === 403)) {
+        // The session is over (or the account was disabled): forget the token, keep the
+        // username for the sign-in form and the servers already here.
+        store.update(() => delete storedAccount().token)
+        accountError = e.status === 403 ? 'This account is disabled' : 'Your session has expired; sign in again'
+      } else {
+        accountError = e instanceof Error ? e.message : String(e)
+        core.log(`Account sync: ${accountError}`, 'warn')
+      }
+      if (report && !(e instanceof AccountAnswer && (e.status === 401 || e.status === 403))) throw e
+    } finally {
+      accountSyncing = false
+      accountRun = undefined
+      pushAccount()
+    }
+    return accountInfo()
+  })()
+  return accountRun
+}
+
+async function signIn(registering: boolean, username: string, password: string): Promise<AccountInfo> {
+  const creds = checkCredentials(String(username ?? ''), String(password ?? ''), registering)
+  accountSyncing = true
+  pushAccount()
+  try {
+    const session = await reach(registering ? 'Register' : 'Sign in', true, (get) =>
+      registering ? accountRegister(get, creds.username, creds.password) : accountLogin(get, creds.username, creds.password)
+    )
+    accountError = undefined
+    store.update(() => {
+      const a = storedAccount()
+      a.token = saveToken(session.token)
+      a.username = session.username
+    })
+    pushAccount()
+  } catch (e) {
+    accountError = e instanceof Error ? e.message : String(e)
+    throw e
+  } finally {
+    accountSyncing = false
+    pushAccount()
+  }
+  // First sync right away: subscription group, channel and announcement. A sync problem
+  // here doesn't undo the sign-in; it shows on the account page instead.
+  return refreshAccount(true, false)
+}
+
+async function signOut(): Promise<AccountInfo> {
+  const token = readToken()
+  if (token) {
+    // Best effort: the panel forgets the session too, but signing out here never waits on it.
+    await reach('Sign out', false, (get) => accountLogout(get, token)).catch(() => undefined)
+  }
+  store.update((s) => {
+    const dismissed = s.account?.dismissedAnnouncementId
+    s.account = dismissed === undefined ? {} : { dismissedAnnouncementId: dismissed }
+  })
+  accountError = undefined
+  removeAccountSubscription()
+  return pushAccount()
+}
+
+handle('accountGet', () => accountInfo())
+handle('accountRegister', (username: string, password: string) => signIn(true, username, password))
+handle('accountLogin', (username: string, password: string) => signIn(false, username, password))
+handle('accountLogout', () => signOut())
+handle('accountRefresh', () => refreshAccount(true))
+handle('accountDismissAnnouncement', (id: number | string) => {
+  store.update(() => (storedAccount().dismissedAnnouncementId = id))
+  return pushAccount()
+})
 
 handle('importText', (text: string) => importLinks(text))
 handle('importClipboard', () => importLinks(clipboard.readText()))
@@ -1149,7 +1366,7 @@ handle('getPrepareInfo', () => prepareInfo())
 handle('prepare', () => prepare())
 handle('saveKit', () => saveKit())
 handle('openKit', async () => {
-  const r = await dialog.showOpenDialog(win!, { title: 'Vahid VPN Bridge', filters: [{ name: 'Bridge kit', extensions: ['bridgekit'] }], properties: ['openFile'] })
+  const r = await dialog.showOpenDialog(win!, { title: 'Vahid VPN Bridge Private', filters: [{ name: 'Bridge kit', extensions: ['bridgekit'] }], properties: ['openFile'] })
   if (r.canceled || !r.filePaths[0]) return undefined
   if (statSync(r.filePaths[0]).size > KIT_MAX_BYTES) throw new Error("This isn't a Bridge kit")
   return importKit(readFileSync(r.filePaths[0], 'utf8'))
@@ -1406,7 +1623,7 @@ function createWindow(): void {
     height: 700,
     minWidth: 860,
     minHeight: 560,
-    title: 'Vahid VPN Bridge',
+    title: 'Vahid VPN Bridge Private',
     icon: iconPath(),
     autoHideMenuBar: true,
     show: false,
@@ -1440,10 +1657,10 @@ function updateTray(): void {
   const running = core.status.state === 'running'
   const server = store.state.servers.find((s) => s.id === store.state.selectedServerId)
   const fa = store.state.settings.language === 'fa'
-  tray.setToolTip(running ? (fa ? `Vahid VPN Bridge: وصل (${server?.name ?? ''})` : `Vahid VPN Bridge: connected (${server?.name ?? ''})`) : fa ? 'Vahid VPN Bridge: قطع' : 'Vahid VPN Bridge: disconnected')
+  tray.setToolTip(running ? (fa ? `Vahid VPN Bridge Private: وصل (${server?.name ?? ''})` : `Vahid VPN Bridge Private: connected (${server?.name ?? ''})`) : fa ? 'Vahid VPN Bridge Private: قطع' : 'Vahid VPN Bridge Private: disconnected')
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: fa ? 'باز کردن Vahid VPN Bridge' : 'Open Vahid VPN Bridge', click: showWindow },
+      { label: fa ? 'باز کردن Vahid VPN Bridge Private' : 'Open Vahid VPN Bridge Private', click: showWindow },
       { type: 'separator' },
       running
         ? { label: fa ? 'قطع اتصال' : 'Disconnect', click: () => void core.stop() }
@@ -1487,6 +1704,8 @@ app.whenReady().then(async () => {
   // Keep subscriptions (configs, usage, expiry) and every server's ping current without the
   // user pressing Update or Test.
   setTimeout(() => void refreshDueSubscriptions().then(() => autoPing('startup')), 10_000)
+  // Private edition: with a saved session, ask the panel for the subscription/channel/announcement.
+  setTimeout(() => void refreshAccount(false).catch(() => undefined), 3_000)
   setInterval(() => void refreshDueSubscriptions().then(() => autoPing('every 10 minutes')), AUTO_PING_EVERY_MS)
   // Look for a new Bridge shortly after start and then a few times a day.
   setTimeout(() => void checkUpdate(true), 20_000)

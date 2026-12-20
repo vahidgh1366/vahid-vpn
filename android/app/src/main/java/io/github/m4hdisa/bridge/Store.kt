@@ -215,6 +215,39 @@ class Store(context: Context) {
         get() = prefs.getBoolean("includeSelf", false)
         set(value) = prefs.edit().putBoolean("includeSelf", value).apply()
 
+    /** Private edition: the panel account (panel.vahidgheiby.cv). The token is Keystore-encrypted. */
+    var accountUsername: String
+        get() = prefs.getString("accountUsername", "") ?: ""
+        set(value) = prefs.edit().putString("accountUsername", value).apply()
+
+    var accountToken: String
+        get() = prefs.getString("accountToken", "") ?: ""
+        set(value) = prefs.edit().putString("accountToken", value).apply()
+
+    var accountChannel: String
+        get() = prefs.getString("accountChannel", "") ?: ""
+        set(value) = prefs.edit().putString("accountChannel", value).apply()
+
+    var announcementTitle: String
+        get() = prefs.getString("announcementTitle", "") ?: ""
+        set(value) = prefs.edit().putString("announcementTitle", value).apply()
+
+    var announcementBody: String
+        get() = prefs.getString("announcementBody", "") ?: ""
+        set(value) = prefs.edit().putString("announcementBody", value).apply()
+
+    var announcementUpdated: String
+        get() = prefs.getString("announcementUpdated", "") ?: ""
+        set(value) = prefs.edit().putString("announcementUpdated", value).apply()
+
+    var accountHasSubscription: Boolean
+        get() = prefs.getBoolean("accountHasSubscription", false)
+        set(value) = prefs.edit().putBoolean("accountHasSubscription", value).apply()
+
+    var accountLastSync: Long
+        get() = prefs.getLong("accountLastSync", 0)
+        set(value) = prefs.edit().putLong("accountLastSync", value).apply()
+
     @Synchronized
     fun addLinks(links: List<String>, subscription: String? = null): Int {
         val known = servers.map { it.link }.toSet()

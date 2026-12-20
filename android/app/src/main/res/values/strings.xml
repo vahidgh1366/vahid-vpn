@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Vahid VPN Bridge</string>
+    <string name="app_name">Vahid VPN Bridge Private</string>
     <string name="channel_name">VPN status</string>
 
     <string name="nav_home">Dashboard</string>
@@ -494,4 +494,23 @@
     <string name="background_prompt_text">So the VPN stays on when Bridge is closed, let it run in the background: on the page that opens, tap Battery and choose Unrestricted (on some phones: Battery optimization, then Don\'t optimize).</string>
     <string name="background_later">Later</string>
     <string name="background_allow">Allow</string>
+
+    <!-- Private edition: panel account -->
+    <string name="account_title">Account</string>
+    <string name="account_hint">Sign in with your own username, or register here. Your subscription, the channel and announcements come from the panel (panel.vahidgheiby.cv).</string>
+    <string name="account_username">Username</string>
+    <string name="account_password">Password</string>
+    <string name="account_login">Sign in</string>
+    <string name="account_register">Register</string>
+    <string name="account_logout">Sign out</string>
+    <string name="account_refresh">Refresh subscription</string>
+    <string name="account_signed_in_as">Signed in as %1$s</string>
+    <string name="account_has_sub">Your subscription is in the “اشتراک من” group (%1$d servers).</string>
+    <string name="account_no_sub">No subscription is set for your account yet. When the admin sets it, tap “Refresh subscription”.</string>
+    <string name="account_announcement">Announcement</string>
+    <string name="account_signed_in">Signed in as %1$s</string>
+    <string name="account_signed_out">Signed out</string>
+    <string name="account_refreshed">Subscription refreshed</string>
+    <string name="account_working">Working…</string>
+    <string name="private_download">Private downloads and updates</string>
 </resources>

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { LoaderCircle, Send } from 'lucide-react'
-import { openCreatorSite, openTelegram, openTelegram2 } from '@/components/TelegramInvite'
+import { channelHandle, openCreatorSite, openTelegram, openTelegram2 } from '@/components/TelegramInvite'
 import type { Settings, UpdateStatus } from '../../../shared/types'
 import { LAN_USER } from '../../../shared/lan'
 import { ago } from '../format'
@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 
-export function SettingsPage({ state, status, update, run }: PageProps) {
+export function SettingsPage({ state, status, update, account, run }: PageProps) {
   const [draft, setDraft] = useState<Settings>(state.settings)
   useEffect(() => setDraft(state.settings), [state.settings])
 
@@ -256,10 +256,10 @@ export function SettingsPage({ state, status, update, run }: PageProps) {
         <Card>
           <CardHeader>
             <CardTitle>{t('About and updates')}</CardTitle>
-            <CardDescription>{'Vahid VPN Bridge — سازنده: وحید غیبی · vahidgheiby.ir'}</CardDescription>
+            <CardDescription>{'Vahid VPN Bridge خصوصی — سازنده: وحید غیبی · vahidgheiby.ir'}</CardDescription>
           </CardHeader>
           <CardContent className="divide-y">
-            <Row title={`Vahid VPN Bridge ${update.current}`} description={updateText(update)}>
+            <Row title={`Vahid VPN Bridge Private ${update.current}`} description={updateText(update)}>
               {update.state === 'available' || (update.state === 'error' && update.update) ? (
                 <Button size="sm" onClick={() => run(() => api.installUpdate())}>
                   {t('Install')}{" "}{update.update!.version}
@@ -271,7 +271,7 @@ export function SettingsPage({ state, status, update, run }: PageProps) {
                 </Button>
               )}
             </Row>
-            <Row title={'سازنده: وحید غیبی'} description={'Vahid VPN Bridge ساخته‌ی وحید غیبی است. سایت سازنده: vahidgheiby.ir'}>
+            <Row title={'سازنده: وحید غیبی'} description={'Vahid VPN Bridge خصوصی ساخته‌ی وحید غیبی است. سایت سازنده: vahidgheiby.ir'}>
               <Button variant="outline" size="sm" onClick={openCreatorSite}>vahidgheiby.ir</Button>
             </Row>
             <Row title={t('Telegram channel')} description={'کانال Bridge: t.me/Bridge_solution'}>
@@ -280,10 +280,10 @@ export function SettingsPage({ state, status, update, run }: PageProps) {
                 {'@Bridge_solution'}
               </Button>
             </Row>
-            <Row title={'کانال تلگرام دوم'} description={'کانال تحلیل بازار وحید: t.me/fcsignal_crypto'}>
+            <Row title={'کانال تلگرام وحید'} description={`${t('Set by your account panel')}: ${account.channelUrl.replace(/^https:\/\//, '')}`}>
               <Button variant="outline" size="sm" onClick={openTelegram2}>
                 <Send />
-                {'@fcsignal_crypto'}
+                {channelHandle(account.channelUrl)}
               </Button>
             </Row>
             <Row

@@ -1,0 +1,3 @@
+Firefox VPN in Bridge runs Arman VPN's core 1.0.24, unmodified, licensed under GPL-3.0 (see arman-vpn-LICENSE.txt).
+Source code: https://github.com/armanlife/arman-vpn-client/tree/v1.0.24
+Not made, owned, sponsored or endorsed by Mozilla.

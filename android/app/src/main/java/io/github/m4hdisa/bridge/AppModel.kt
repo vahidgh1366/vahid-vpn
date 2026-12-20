@@ -406,11 +406,153 @@ class AppModel(context: Context) {
         if (message?.id == m.id) message = null
     }
 
+
+    // ---------- private account (panel.vahidgheiby.cv) ----------
+
+    var accountUsername by mutableStateOf(store.accountUsername)
+        private set
+    var accountLoggedIn by mutableStateOf(TokenVault.decrypt(store.accountToken) != null)
+        private set
+    var accountBusy by mutableStateOf(false)
+        private set
+    var accountError by mutableStateOf<String?>(null)
+        private set
+    var accountChannel by mutableStateOf(PanelAccount.validChannelUrl(store.accountChannel.ifEmpty { null }))
+        private set
+    var announcementTitle by mutableStateOf(store.announcementTitle)
+        private set
+    var announcementBody by mutableStateOf(store.announcementBody)
+        private set
+    var accountHasSubscription by mutableStateOf(store.accountHasSubscription)
+        private set
+    val accountServers: Int get() = servers.count { it.subscription == PanelAccount.SUBSCRIPTION_ID }
+
+    fun accountRegister(username: String, password: String) = accountSignIn(true, username, password)
+    fun accountLogin(username: String, password: String) = accountSignIn(false, username, password)
+
+    private fun accountSignIn(registering: Boolean, username: String, password: String) {
+        if (accountBusy) return
+        val creds = try {
+            PanelAccount.checkCredentials(username, password, registering)
+        } catch (e: IllegalArgumentException) {
+            accountError = e.message; return
+        }
+        accountBusy = true; accountError = null
+        work.execute {
+            val result = runCatching {
+                if (registering) PanelAccount.register(creds.first, creds.second)
+                else PanelAccount.login(creds.first, creds.second)
+            }
+            result.onSuccess { session ->
+                store.accountToken = TokenVault.encrypt(session.token)
+                store.accountUsername = session.username
+            }
+            ui {
+                result.onSuccess {
+                    accountUsername = it.username; accountLoggedIn = true
+                    accountBusy = false
+                    say(R.string.account_signed_in, it.username)
+                    refreshAccount(manual = false)
+                }.onFailure {
+                    accountBusy = false
+                    accountError = it.message ?: it.toString()
+                }
+            }
+        }
+    }
+
+    /** On opening: quietly re-sync subscription, channel and announcement when signed in. */
+    fun refreshAccountOnStart() {
+        if (accountLoggedIn) refreshAccount(manual = false)
+    }
+
+    fun refreshAccount(manual: Boolean) {
+        if (accountBusy) return
+        val token = TokenVault.decrypt(store.accountToken) ?: run { accountLoggedIn = false; return }
+        accountBusy = true
+        if (manual) accountError = null
+        work.execute {
+            val result = runCatching { PanelAccount.me(token) }
+            var syncError: String? = null
+            result.onSuccess { me ->
+                store.accountUsername = me.username
+                store.accountChannel = me.channelUrl
+                store.announcementTitle = me.announcementTitle
+                store.announcementBody = me.announcementBody
+                store.announcementUpdated = me.announcementUpdated
+                store.accountHasSubscription = me.subscriptionUrl != null
+                store.accountLastSync = System.currentTimeMillis()
+                // Bring the "اشتراک من" group in step with the panel, through the
+                // ordinary subscription machinery. No URL from the panel removes it.
+                try {
+                    val url = me.subscriptionUrl
+                    if (url == null) {
+                        store.removeSubscription(PanelAccount.SUBSCRIPTION_ID)
+                    } else {
+                        // A group the user added by hand with the same URL is adopted, not duplicated.
+                        store.subscriptions.filter { it.id != PanelAccount.SUBSCRIPTION_ID && it.url == url }
+                            .forEach { store.removeSubscription(it.id) }
+                        val fetched = Subscriptions.fetch(url)
+                        store.replaceSubscription(
+                            Subscription(PanelAccount.SUBSCRIPTION_ID, url, PanelAccount.SUBSCRIPTION_NAME, false, System.currentTimeMillis(), fetched.usage),
+                            fetched.links,
+                        )
+                    }
+                } catch (e: Exception) {
+                    syncError = e.message ?: e.toString()
+                }
+            }
+            ui {
+                accountBusy = false
+                reload()
+                result.onSuccess { me ->
+                    accountUsername = me.username
+                    accountChannel = me.channelUrl
+                    announcementTitle = me.announcementTitle
+                    announcementBody = me.announcementBody
+                    accountHasSubscription = me.subscriptionUrl != null
+                    accountError = syncError
+                    if (manual && syncError == null) say(R.string.account_refreshed)
+                }.onFailure { e ->
+                    if (e is PanelAccount.Answer && (e.status == 401 || e.status == 403)) {
+                        // Session over / account disabled: forget the token, keep username and servers.
+                        store.accountToken = ""
+                        accountLoggedIn = false
+                        accountError = e.message
+                    } else if (manual) {
+                        accountError = e.message ?: e.toString()
+                    }
+                }
+            }
+        }
+    }
+
+    fun accountLogout() {
+        if (accountBusy) return
+        val token = TokenVault.decrypt(store.accountToken)
+        accountBusy = true
+        work.execute {
+            if (token != null) runCatching { PanelAccount.logout(token) }
+            store.accountToken = ""
+            store.accountHasSubscription = false
+            store.removeSubscription(PanelAccount.SUBSCRIPTION_ID)
+            ui {
+                accountBusy = false
+                accountLoggedIn = false
+                accountHasSubscription = false
+                accountError = null
+                reload()
+                say(R.string.account_signed_out)
+            }
+        }
+    }
+
     // ---------- updates ----------
 
     /** Looks on GitHub for a newer version. On its own it does so at most every few hours and only offers it; `asked` is the Settings button. */
     fun checkForUpdate(asked: Boolean = false) {
-        // Updates come from the Vahid VPN GitHub releases (vahidgh1366/vahid-vpn).
+        // Private edition: updates are on panel.vahidgheiby.cv/download.php (see openUpdate).
+        if (true) return
         if (checkingUpdate || update is UpdateState.Downloading) return
         val now = System.currentTimeMillis()
         if (!asked && now - store.lastUpdateCheck < UPDATE_CHECK_EVERY) return
@@ -439,7 +581,12 @@ class AppModel(context: Context) {
 
     /** The Settings row: shows what's waiting, or looks for it. */
     fun openUpdate() {
-        if (update.info != null) updateSheet = true else checkForUpdate(asked = true)
+        runCatching {
+            app.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(PanelAccount.DOWNLOAD_PAGE))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
     }
 
     fun closeUpdateSheet() {

@@ -293,6 +293,8 @@ export interface Subscription {
   updateHours?: number
   /** The one that holds configs from public lists. It has no URL of its own. */
   public?: boolean
+  /** Private edition: the signed-in account's own subscription ("اشتراک من"), kept in step with the panel. */
+  account?: boolean
 }
 
 /**
@@ -418,6 +420,59 @@ export interface AppState {
   preparedAt?: number
   /** What preparing, or writing the kit, is doing right now. Never saved. */
   preparing?: PrepareStep
+  /**
+   * Private edition: the signed-in account, as the main process keeps it. The token is stored
+   * encrypted (safeStorage) when the OS offers it, and this whole field is stripped from the
+   * state the window sees; the window gets AccountInfo instead.
+   */
+  account?: StoredAccount
+}
+
+/** An announcement from the panel, shown once until dismissed. */
+export interface AccountAnnouncement {
+  id: number | string
+  title: string
+  body: string
+  updated_at?: string
+}
+
+/** GET /api/me, read into shape (see main/account.ts). */
+export interface AccountMe {
+  username: string
+  subscriptionUrl: string | null
+  channelUrl: string
+  announcement: AccountAnnouncement | null
+  enabled: boolean
+}
+
+/** What is saved about the account on this PC. Main process only; never sent to the window. */
+export interface StoredAccount {
+  /** "enc:<base64>" (safeStorage) or "plain:<token>" where the OS has no keyring. */
+  token?: string
+  username?: string
+  channelUrl?: string
+  announcement?: AccountAnnouncement | null
+  dismissedAnnouncementId?: number | string
+  enabled?: boolean
+  hasSubscription?: boolean
+  lastSyncAt?: number
+}
+
+/** What the window may know about the account: no token, no subscription URL. */
+export interface AccountInfo {
+  loggedIn: boolean
+  username?: string
+  enabled: boolean
+  hasSubscription: boolean
+  /** Servers in the "اشتراک من" group right now. */
+  subscriptionServers: number
+  channelUrl: string
+  /** The current announcement, unless this id was already dismissed. */
+  announcement: AccountAnnouncement | null
+  lastSyncAt?: number
+  /** The last sync's problem, in words; the account itself may still be signed in. */
+  error?: string
+  syncing?: boolean
 }
 
 export type PrepareStep = 'servers' | 'public' | 'bridges' | 'dns' | 'ping' | 'installer'
@@ -784,6 +839,16 @@ export interface BridgeApi {
   perAppDriver(): Promise<boolean>
   /** Installs the Per-App driver that comes with Bridge; resolves with perAppDriver() once done. */
   installPerAppDriver(): Promise<boolean>
+
+  /** Private edition: the account on this PC (no token ever reaches the window). */
+  accountGet(): Promise<AccountInfo>
+  accountRegister(username: string, password: string): Promise<AccountInfo>
+  accountLogin(username: string, password: string): Promise<AccountInfo>
+  accountLogout(): Promise<AccountInfo>
+  /** Asks the panel again (subscription, channel, announcement) and updates "اشتراک من". */
+  accountRefresh(): Promise<AccountInfo>
+  accountDismissAnnouncement(id: number | string): Promise<AccountInfo>
+  onAccount(cb: (info: AccountInfo) => void): () => void
 
   onState(cb: (state: AppState) => void): () => void
   onStatus(cb: (status: CoreStatus) => void): () => void

@@ -1,0 +1,5 @@
+libtor.so, liblyrebird.so, pt_config.json and geoip come unmodified from the Tor Project's Tor Expert Bundle 16.0.4 for Android.
+Their licenses are the tor-bundle-*.txt files here. Source code: https://gitlab.torproject.org/tpo/core/tor and
+https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird
+Bridge runs them as separate programs. "Tor" is a trademark of The Tor Project, Inc.; Bridge is made independently
+of the Tor Project and is not sponsored or endorsed by it.

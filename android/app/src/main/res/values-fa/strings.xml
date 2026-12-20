@@ -491,4 +491,23 @@
     <string name="background_prompt_text">برای این‌که با بستن Bridge اتصال قطع نشود، اجازه دهید در پس‌زمینه اجرا شود: در صفحه‌ای که باز می‌شود «باتری» را بزنید و «بدون محدودیت» را انتخاب کنید (در بعضی گوشی‌ها: «بهینه‌سازی باتری» و بعد «بهینه نشود»).</string>
     <string name="background_later">بعداً</string>
     <string name="background_allow">اجازه می‌دهم</string>
+
+    <!-- Private edition: panel account -->
+    <string name="account_title">حساب کاربری</string>
+    <string name="account_hint">با یوزر خودتان وارد شوید یا همین‌جا ثبت‌نام کنید. اشتراک، آدرس کانال و اطلاعیه‌ها از پنل می‌آید (panel.vahidgheiby.cv).</string>
+    <string name="account_username">نام کاربری</string>
+    <string name="account_password">رمز عبور</string>
+    <string name="account_login">ورود</string>
+    <string name="account_register">ثبت‌نام</string>
+    <string name="account_logout">خروج</string>
+    <string name="account_refresh">به‌روزرسانی اشتراک</string>
+    <string name="account_signed_in_as">وارد شده‌اید: %1$s</string>
+    <string name="account_has_sub">اشتراک شما در گروه «اشتراک من» است (%1$d سرور).</string>
+    <string name="account_no_sub">هنوز برای حساب شما اشتراکی تنظیم نشده است. وقتی مدیر تنظیم کرد، «به‌روزرسانی اشتراک» را بزنید.</string>
+    <string name="account_announcement">اطلاع‌رسانی</string>
+    <string name="account_signed_in">وارد شدید: %1$s</string>
+    <string name="account_signed_out">خارج شدید</string>
+    <string name="account_refreshed">اشتراک به‌روز شد</string>
+    <string name="account_working">در حال انجام…</string>
+    <string name="private_download">دانلودها و به‌روزرسانی نسخه خصوصی</string>
 </resources>

@@ -1,6 +1,6 @@
 // Fake backend so the UI can run in a normal browser (npm run dev:ui).
 // Nothing here touches the network or the system.
-import type { AppState, BridgeApi, DnsFound, EmergencyTry, FirefoxInfo, CoreStatus, LogLine, OwnWaysInfo, PrepareInfo, SpeedTestStatus, TrafficStats, UpdateStatus, WarpDiagnosis, WarpFastWay, WarpNameResult, WarpSpeedFind } from '../../shared/types'
+import type { AccountInfo, AppState, BridgeApi, DnsFound, EmergencyTry, FirefoxInfo, CoreStatus, LogLine, OwnWaysInfo, PrepareInfo, SpeedTestStatus, TrafficStats, UpdateStatus, WarpDiagnosis, WarpFastWay, WarpNameResult, WarpSpeedFind } from '../../shared/types'
 import { bestWay, OWN_KINDS, WAY_NAMES, waysToTest, type FreeKind, type Hop, type OwnKind, type Relay, type WayTest, type WayTry } from '../../shared/ways'
 
 type Listener<T> = (v: T) => void
@@ -38,7 +38,7 @@ export function createMockBridge(): BridgeApi {
   }
   let status: CoreStatus = { state: 'stopped' }
   const logs: LogLine[] = [{ time: Date.now(), level: 'info', text: 'Mock backend: running in the browser, nothing is real.' }]
-  const listeners = { state: new Set<Listener<AppState>>(), status: new Set<Listener<CoreStatus>>(), stats: new Set<Listener<TrafficStats>>(), log: new Set<Listener<LogLine>>(), update: new Set<Listener<UpdateStatus>>() }
+  const listeners = { state: new Set<Listener<AppState>>(), status: new Set<Listener<CoreStatus>>(), stats: new Set<Listener<TrafficStats>>(), log: new Set<Listener<LogLine>>(), update: new Set<Listener<UpdateStatus>>(), account: new Set<Listener<AccountInfo>>() }
   // Starts on the latest version; Check for updates then pretends a newer one is out.
   let update: UpdateStatus = {
     state: 'latest',
@@ -139,6 +139,21 @@ export function createMockBridge(): BridgeApi {
     setTimeout(() => status.state === 'running' && setStatus({ ...status, exit: { ip: '203.0.113.24', countryCode: 'DE', country: 'Germany', city: 'Frankfurt am Main' } }), 1200)
   }
   const ownWays: OwnWaysInfo = {}
+  // Private edition mock account: any username signs in; the group is the mock subscription.
+  let account: AccountInfo = { loggedIn: false, enabled: true, hasSubscription: false, subscriptionServers: 0, channelUrl: 'https://t.me/fcsignal_crypto', announcement: null }
+  const setAccount = (a: AccountInfo) => { account = a; listeners.account.forEach((cb) => cb(a)); return a }
+  const mockSignIn = async (username: string) => {
+    await wait(600)
+    if (!state.subscriptions.some((x) => x.account)) {
+      state.subscriptions.push({ id: 'account-sub', name: 'اشتراک من', url: 'https://panel.example.com/sub/mock', account: true, updatedAt: Date.now(), total: 2 })
+      state.servers.push(
+        { id: 'acc1', name: 'اشتراک من — آلمان', protocol: 'vless', server: 'de.example.com', port: 443, link: '', outbound: { type: 'vless' }, subscriptionId: 'account-sub', latency: 210 },
+        { id: 'acc2', name: 'اشتراک من — هلند', protocol: 'vless', server: 'nl2.example.com', port: 443, link: '', outbound: { type: 'vless' }, subscriptionId: 'account-sub', latency: 260 }
+      )
+      emitState()
+    }
+    return setAccount({ loggedIn: true, username: username.trim() || 'mock', enabled: true, hasSubscription: true, subscriptionServers: 2, channelUrl: 'https://t.me/fcsignal_crypto', announcement: { id: 1, title: 'اطلاعیه نمونه', body: 'این اطلاعیه نمونه‌ی حالت آزمایشی است.' }, lastSyncAt: Date.now() })
+  }
   const dnsListeners = new Set<Listener<DnsFound>>()
   const prepareInfo = (): PrepareInfo => ({ servers: { ok: 4, of: 6 }, publicConfigs: { ok: 0, of: 0 }, bridges: state.preparedAt ? 5 : 0, ways: OWN_KINDS.filter((k) => ownWays[k]) })
   const selectWay = (hops: Hop[], relay?: Relay, chain = hops.length > 1) => {
@@ -770,6 +785,18 @@ export function createMockBridge(): BridgeApi {
       await wait(2500)
       return (perAppDriver = true)
     },
+    accountGet: async () => account,
+    accountRegister: async (username) => mockSignIn(username),
+    accountLogin: async (username) => mockSignIn(username),
+    accountLogout: async () => {
+      state.subscriptions = state.subscriptions.filter((x) => !x.account)
+      state.servers = state.servers.filter((x) => x.subscriptionId !== 'account-sub')
+      emitState()
+      return setAccount({ ...account, loggedIn: false, hasSubscription: false, subscriptionServers: 0, announcement: null })
+    },
+    accountRefresh: async () => { await wait(600); return setAccount({ ...account, lastSyncAt: Date.now() }) },
+    accountDismissAnnouncement: async () => setAccount({ ...account, announcement: null }),
+    onAccount: sub(listeners.account),
     onState: sub(listeners.state),
     onStatus: sub(listeners.status),
     onStats: sub(listeners.stats),
