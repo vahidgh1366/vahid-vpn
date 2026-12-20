@@ -1,4 +1,4 @@
-name: Publish release assets
+name: Publish private release assets
 on:
   push:
     branches: [main]
@@ -11,46 +11,43 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Add source, screenshots and binary assets to the repo
-        run: |
-          set -e
-          curl -fsSL -o /tmp/source.tar.gz https://downloads.vahidgheiby.cv/vahid-vpn-source.tar.gz
-          tar -xzf /tmp/source.tar.gz
-          curl -fsSL -o /tmp/images.tar.gz https://downloads.vahidgheiby.cv/vahid-vpn-images.tar.gz
-          mkdir -p /tmp/images && tar -xzf /tmp/images.tar.gz -C /tmp/images
-          mkdir -p docs android/app/src/main/res/drawable-nodpi android/app/src/main/res/font
-          cp /tmp/images/docs/* docs/ 2>/dev/null || true
-          cp /tmp/images/app/src/main/res/drawable-nodpi/* android/app/src/main/res/drawable-nodpi/ 2>/dev/null || true
-          cp /tmp/images/app/src/main/res/font/* android/app/src/main/res/font/ 2>/dev/null || true
-          curl -fsSL -o docs/desktop-dashboard.png https://downloads.vahidgheiby.cv/vahid-vpn-desktop-dashboard.png
-          curl -fsSL -o docs/desktop-servers.png https://downloads.vahidgheiby.cv/vahid-vpn-desktop-servers.png
-          curl -fsSL -o docs/desktop-settings.png https://downloads.vahidgheiby.cv/vahid-vpn-desktop-settings.png
-          git config user.name "vahidgh1366"
-          git config user.email "163407927+vahidgh1366@users.noreply.github.com"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "Add Android/TV and Windows/Linux source, tutorial, screenshots and assets"
-            git push
-          fi
-      - name: Download release files from the project server
+      - name: Download private release files from the panel server
         run: |
           set -e
           mkdir -p /tmp/assets && cd /tmp/assets
-          curl -fsSL -o VahidVPN-0.7.4-universal.apk https://downloads.vahidgheiby.cv/vahid-vpn.apk
-          curl -fsSL -o VahidVPN-0.7.4-arm64-v8a.apk https://downloads.vahidgheiby.cv/vahid-vpn-arm64-v8a.apk
-          curl -fsSL -o Vahid-VPN-Bridge-Setup-0.9.1-windows-x64.exe https://downloads.vahidgheiby.cv/vahid-vpn-windows-x64.exe
-          curl -fsSL -o Vahid-VPN-Bridge-0.9.1-linux-amd64.deb https://downloads.vahidgheiby.cv/vahid-vpn-linux-amd64.deb
-          curl -fsSL -o Vahid-VPN-Bridge-0.9.1-linux-x86_64.AppImage https://downloads.vahidgheiby.cv/vahid-vpn-linux-x86_64.AppImage
-          curl -fsSL -o Vahid-VPN-Bridge-0.9.1-linux-x86_64.rpm https://downloads.vahidgheiby.cv/vahid-vpn-linux-x86_64.rpm
+          base="https://panel.vahidgheiby.cv/files"
+          for file in \
+            Vahid-VPN-Bridge-Private-0.10.0-universal.apk \
+            Vahid-VPN-Bridge-Private-0.10.0-arm64-v8a.apk \
+            Vahid-VPN-Bridge-Private-0.10.0-armeabi-v7a.apk \
+            Vahid-VPN-Bridge-Private-Setup-0.10.0-windows-x64.exe \
+            Vahid-VPN-Bridge-Private-0.10.0-linux-amd64.deb \
+            Vahid-VPN-Bridge-Private-0.10.0-linux-x86_64.AppImage \
+            Vahid-VPN-Bridge-Private-0.10.0-linux-x86_64.rpm \
+            Vahid-VPN-Bridge-Private-Server-Install-Wizard-0.10.0.zip \
+            Vahid-VPN-Bridge-Private-Android-Guide-fa.md
+          do
+            curl -fsSL -o "$file" "$base/$file"
+          done
           sha256sum * > SHA256SUMS.txt
           ls -lh
-      - name: Create the GitHub release with every version
+      - name: Create the unified private GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          title="Bridge VPN Vahid — Chain Proxy Xray v0.10.0 (Private/Public: Android/TV/Tablet + Windows/Linux + Panel)"
+          if gh release view v0.10.0 >/dev/null 2>&1; then
+            gh release upload v0.10.0 /tmp/assets/* --clobber
+            gh release edit v0.10.0 --title "$title" --notes-file docs/release-notes.md
+          else
+            gh release create v0.10.0 /tmp/assets/* --title "$title" --notes-file docs/release-notes.md
+          fi
+      - name: Remove the old separate public release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           if gh release view v0.7.4 >/dev/null 2>&1; then
-            gh release upload v0.7.4 /tmp/assets/* --clobber
-          else
-            gh release create v0.7.4 /tmp/assets/* --title "Bridge VPN Vahid — Chain Proxy Xray v0.7.4 (Android/TV) + Desktop v0.9.1 (Windows/Linux)" --notes-file docs/release-notes.md
+            gh release delete v0.7.4 --yes --cleanup-tag
           fi
