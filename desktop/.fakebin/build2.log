@@ -1,0 +1,12 @@
+  • electron-builder  version=26.0.20 os=7.0.0-58-generic
+  • loaded configuration  file=/home/hatch/workspace/arman-chain/desktop/src/electron-builder.yml
+  • executing @electron/rebuild  electronVersion=38.8.6 arch=x64 buildFromSource=false appDir=./
+  • installing native dependencies  arch=x64
+  • completed installing native dependencies
+  • packaging       platform=win32 arch=x64 electron=38.8.6 appOutDir=dist/win-unpacked
+  • updating asar integrity executable resource  executablePath=dist/win-unpacked/Vahid VPN Bridge.exe
+afterPack: icon/version set on /home/hatch/workspace/arman-chain/desktop/src/dist/win-unpacked/Vahid VPN Bridge.exe
+  • building        target=nsis file=dist/Vahid-VPN-Bridge-Setup-0.9.1-windows-x64.exe archs=x64 oneClick=false perMachine=false
+  • signing with signtool.exe  path=dist/Vahid-VPN-Bridge-Setup-0.9.1-windows-x64.__uninstaller.exe
+  • signing with signtool.exe  path=dist/Vahid-VPN-Bridge-Setup-0.9.1-windows-x64.exe
+  • building block map  blockMapFile=dist/Vahid-VPN-Bridge-Setup-0.9.1-windows-x64.exe.blockmap

@@ -1,0 +1,2 @@
+WINE ARGS: --version
+WINE ARGS: /home/hatch/workspace/arman-chain/desktop/src/dist/Vahid-VPN-Bridge-Setup-0.9.1-windows-x64.exe

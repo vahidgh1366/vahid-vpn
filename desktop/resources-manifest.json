@@ -1,0 +1,14 @@
+{
+  "https://github.com/SagerNet/sing-box/releases/download/v1.14.4/sing-box-1.14.4-linux-amd64.tar.gz": "699a1b510aa4396b2176d32d1181920399ebf1e267835da6f3b598d0f7c24968",
+  "https://github.com/XTLS/Xray-core/releases/download/v26.10.21/Xray-linux-64.zip": "0eec3ed4163c273d8c8bf821f7d219e257921cf584aa3fb970715e458e631978",
+  "https://github.com/CluvexStudio/Aether/releases/download/v2.5.0/aether-linux-x86_64.tar.gz": "9568f2a608bc8807edd8e9730199905748b45cf4751d460570fa99045db74ca3",
+  "https://github.com/CluvexStudio/Aether/releases/download/v2.5.0/aether-linux-x86_64.tar.gz.sha256": "7e415152be74a767ba5ad51650d5cc42124d0fef4555f1e8e1e33e78136994cc",
+  "https://dist.torproject.org/torbrowser/16.0.4/tor-expert-bundle-linux-x86_64-16.0.4.tar.gz": "a5ac5838df392c793e98170ff86b4de01d85e9ac11a6471e5c8b6b60c83fc6c7",
+  "https://github.com/armanlife/arman-vpn-client/releases/download/v1.0.22/arman-vpn-core-1.0.22-linux-amd64.tar.gz": "ddf4baa31a8edb11e0bd571cc8d20a71df7ec7cf8937b0cdde0334bf00e44a48",
+  "https://raw.githubusercontent.com/armanlife/arman-vpn-client/v1.0.22/LICENSE": "e57f1c320b8cf8798a7d2ff83a6f9e06a33a03585f6e065fea97f1d86db84052",
+  "https://github.com/masterking32/MasterDnsVPN/releases/download/v2026.11.18.210322-7198b45/MasterDnsVPN_Client_Linux_AMD64.tar.gz": "c906c49a49b7e26afbd936c0a9a9c7faea050af78431397dea01db7c5fe68df1",
+  "https://github.com/therealaleph/MasterHttpRelayVPN-RUST/releases/download/v1.9.38/mhrv-rs-linux-amd64.tar.gz": "818b51b5621dee4207df95a651bb10cca8fff892bed1ea17cb5fec876c3407d3",
+  "https://raw.githubusercontent.com/therealaleph/MasterHttpRelayVPN-RUST/v1.9.38/assets/apps_script/Code.gs": "8b363a2a2356f92ea3a29359b28685801f3c3f1f92cb5d7ef722c551dc81f29c",
+  "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/geoip-ir.srs": "8762298bafab9e126e583187dd906a322667a4531374f9cc6378f2a9c004934e",
+  "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/geosite-ir.srs": "59ad4f15d78b27017315da1de79ebb3250ad1ba7a870b2424319285f7864cbe0"
+}

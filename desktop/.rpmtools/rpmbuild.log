@@ -1,0 +1,79 @@
+error: Unable to open /usr/lib/rpm/rpmrc for reading: No such file or directory.
+warning: Macro expanded in comment on line 24: %undefine __check_files
+
+Building target platforms: x86_64-unknown-linux
+Building for target x86_64-unknown-linux
+Executing(%prep): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.wpdGmO
+Executing(%build): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.NGbm3b
+Executing(%install): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.cB4dKO
+Processing files: vahid-vpn-bridge-0.9.1-1.x86_64
+warning: Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/core/sing-box
+warning: Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/free/bridge-free
+warning: Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/hello/bridge-hello
+warning: Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/tor/libcrypto.so.3
+warning: Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/tor/libevent-2.1.so.7
+warning: Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/tor/libssl.so.3
+warning: Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/tor/tor
+warning: Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/xray/xray
+Provides: vahid-vpn-bridge = 0.9.1-1 vahid-vpn-bridge(x86-64) = 0.9.1-1
+Requires(interp): /bin/sh /bin/sh
+Requires(rpmlib): rpmlib(CompressedFileNames) <= 3.0.4-1 rpmlib(PayloadFilesHavePrefix) <= 4.0-1
+Requires(post): /bin/sh
+Requires(postun): /bin/sh
+
+RPM build warnings:
+
+RPM build errors:
+error: No file attributes configured
+    Macro expanded in comment on line 24: %undefine __check_files
+
+    Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/core/sing-box
+    Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/free/bridge-free
+    Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/hello/bridge-hello
+    Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/tor/libcrypto.so.3
+    Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/tor/libevent-2.1.so.7
+    Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/tor/libssl.so.3
+    Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/tor/tor
+    Missing build-id in /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-16654d7b81b0cf19e258f3ee7f8e70bbaa21984b2ce2df02c3ade541eec3/BUILD/opt/Vahid VPN Bridge/resources/xray/xray
+    No file attributes configured
+warning: Macro expanded in comment on line 24: %undefine __check_files
+
+Building target platforms: x86_64-unknown-linux
+Building for target x86_64-unknown-linux
+Executing(%prep): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.qVtofj
+Executing(%build): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.VgXTIn
+Executing(%install): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.dnzGWq
+Processing files: vahid-vpn-bridge-0.9.1-1.x86_64
+Provides: vahid-vpn-bridge = 0.9.1-1 vahid-vpn-bridge(x86-64) = 0.9.1-1
+Requires(interp): /bin/sh /bin/sh
+Requires(rpmlib): rpmlib(CompressedFileNames) <= 3.0.4-1 rpmlib(PayloadFilesHavePrefix) <= 4.0-1
+Requires(post): /bin/sh
+Requires(postun): /bin/sh
+
+RPM build warnings:
+
+RPM build errors:
+error: No file attributes configured
+    Macro expanded in comment on line 24: %undefine __check_files
+
+    No file attributes configured
+warning: Macro expanded in comment on line 24: %undefine __check_files
+
+Building target platforms: x86_64-unknown-linux
+Building for target x86_64-unknown-linux
+Executing(%prep): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.fd1zq7
+Executing(%build): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.6rMjvE
+Executing(%install): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.QKruXj
+Processing files: vahid-vpn-bridge-0.9.1-1.x86_64
+Provides: vahid-vpn-bridge = 0.9.1-1 vahid-vpn-bridge(x86-64) = 0.9.1-1
+Requires(interp): /bin/sh /bin/sh
+Requires(rpmlib): rpmlib(CompressedFileNames) <= 3.0.4-1 rpmlib(PayloadFilesHavePrefix) <= 4.0-1
+Requires(post): /bin/sh
+Requires(postun): /bin/sh
+Wrote: /home/hatch/workspace/arman-chain/desktop/src/.tmp/package-rpm-build-9cd7c986df1ab6e4926ac5ac6bb238de7bb41a9a6b534760a860e870ea2f/RPMS/x86_64/vahid-vpn-bridge-0.9.1-1.x86_64.rpm
+Executing(%clean): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.kHqwWW
+Executing(rmbuild): /bin/sh -e /home/hatch/workspace/arman-chain/desktop/src/.tmp/rpm-tmp.9yEApG
+
+RPM build warnings:
+    Macro expanded in comment on line 24: %undefine __check_files
+

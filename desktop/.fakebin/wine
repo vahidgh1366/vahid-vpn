@@ -1,0 +1,13 @@
+#!/bin/bash
+if [ "$1" = "--version" ]; then echo "wine-9.0"; exit 0; fi
+case "$1" in
+  *Setup*.exe)
+    # electron-builder runs the uninstaller-stub via wine to write __uninstaller.exe;
+    # extract it instead with electron-builder's own UninstallerReader (macOS path).
+    SRC=/home/hatch/workspace/arman-chain/desktop/src
+    OUT="${1%.exe}.__uninstaller.exe"
+    node -e "const {UninstallerReader}=require('$SRC/node_modules/app-builder-lib/out/targets/nsis/nsisUtil.js'); UninstallerReader.exec(process.argv[1], process.argv[2]).then(()=>console.log('uninstaller extracted')).catch(e=>{console.error(e);process.exit(1)})" "$1" "$OUT"
+    exit $?
+    ;;
+  *) exit 0 ;;
+esac

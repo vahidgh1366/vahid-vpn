@@ -1,0 +1,59 @@
+appId: ir.vahidgheiby.vahid-vpn-bridge
+productName: Vahid VPN Bridge
+directories:
+  output: dist
+files:
+  - out/main/**/*
+  - out/preload/**/*
+  - out/renderer/**/*
+  - package.json
+electronLanguages:
+  - en-US
+  - fa
+compression: maximum
+afterPack: build/afterPack.cjs
+win:
+  target:
+    - nsis
+  icon: resources/icon.png
+  requestedExecutionLevel: asInvoker
+  # Icon/version are set by build/afterPack.cjs (resedit) so the Windows installer builds on Linux without wine.
+  signAndEditExecutable: false
+  extraResources:
+    - from: resources-win
+      to: .
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  include: build/installer.nsh
+  shortcutName: Vahid VPN Bridge
+  artifactName: Vahid-VPN-Bridge-Setup-${version}-windows-${arch}.${ext}
+linux:
+  target:
+    - deb
+    - AppImage
+    - rpm
+  icon: resources/icon.png
+  category: Network
+  synopsis: "Vahid VPN Bridge by Vahid Gheiby - free services, own configs, Proxy Chain"
+  description: |
+    Vahid VPN Bridge (creator: Vahid Gheiby / وحید غیبی, vahidgheiby.ir).
+    Free services, your own V2Ray/Xray/sing-box configs and subscriptions,
+    Proxy Chain (free first, then your personal config; exit IP is your server),
+    default chain config and speed test. No personal config is hardcoded.
+    Channels: https://t.me/Bridge_solution and https://t.me/fcsignal_crypto
+    Based on Bridge (GPL-3.0).
+  maintainer: "Vahid Gheiby <https://vahidgheiby.ir>"
+  vendor: "Vahid Gheiby"
+  extraResources:
+    - from: resources-linux
+      to: .
+  artifactName: Vahid-VPN-Bridge-${version}-linux-${arch}.${ext}
+deb:
+  afterInstall: build/linux-after-install.sh
+rpm:
+  afterInstall: build/linux-after-install.sh
+appImage:
+  artifactName: Vahid-VPN-Bridge-${version}-linux-${arch}.AppImage
