@@ -1,0 +1,1 @@
+Arman VPN core 1.0.22 renamed to bridge-fox, otherwise unmodified, GPL-3.0. Source: https://github.com/armanlife/arman-vpn-client/tree/v1.0.22

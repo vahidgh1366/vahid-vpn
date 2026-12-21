@@ -1,0 +1,1 @@
+MasterDnsVPN v2026.11.18.210322-7198b45 (MIT) and MasterHttpRelayVPN-RUST v1.9.38 (MIT), unmodified.

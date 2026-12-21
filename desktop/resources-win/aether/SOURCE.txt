@@ -1,0 +1,2 @@
+Aether 2.5.0 by CluvexStudio, AGPL-3.0. Source: https://github.com/CluvexStudio/Aether/tree/v2.5.0
+Psiphon tunnel core unmodified from same release, GPL-3.0, source https://github.com/Psiphon-Labs/psiphon-tunnel-core
