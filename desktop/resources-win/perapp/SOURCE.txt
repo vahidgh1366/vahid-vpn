@@ -1,0 +1,1 @@
+bridge-perapp.exe: part of Bridge/Vahid VPN Bridge (GPL-3.0-or-later), source native/perapp. Windows Packet Filter MSI unmodified.

@@ -1,0 +1,1 @@
+Windows Packet Filter 3.6.2.1 by NT KERNEL, freeware for non-commercial use; its full EULA is shown by its installer (the .msi.bin beside this file) and at https://www.ntkernel.com/windows-packet-filter/
