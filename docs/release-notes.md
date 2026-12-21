@@ -25,7 +25,7 @@ Windows installer is unsigned, so SmartScreen may warn. Download APKs completely
 
 - اندروید گوشی، تبلت و تلویزیون: فایل‌های universal و arm64-v8a (V8) و armeabi-v7a (V7).
 - ویندوز و لینوکس ۶۴ بیتی: نصاب ویندوز، `.deb` برای Ubuntu/Debian، AppImage و `.rpm`.
-- امکانات PattNG اضافه شد.
+- امکانات PattNG به نسخه جدید اضافه شده است.
 - تلگرام: https://t.me/Bridge_solution و https://t.me/fcsignal_crypto
 - سازنده: وحید غیبی — https://vahidgheiby.ir
 
