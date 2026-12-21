@@ -83,9 +83,12 @@ flowchart LR
 
 **بخش پنل فروش در این ریپوزیتوری عمومی گیت‌هاب قرار ندارد و جداگانه ارائه می‌شود.** اگر برای فروش VPN به پنل نیاز داری، با هزینهٔ کم در اختیارت گذاشته می‌شود؛ پنل برای برند و نیاز خودت **شخصی‌سازی** می‌شود و امکاناتی که بخواهی هم به آن اضافه می‌شود.
 
-**راه ارتباطی:** [vahidgheiby.ir](https://vahidgheiby.ir/) — از طریق همین سایت در تماس باش تا پنل سمت سرور برای فروش VPN برایت شخصی‌سازی شود.
+**راه ارتباطی برای خرید و شخصی‌سازی پنل:** از هر کدام از این دو راه که راحت‌تری در تماس باش تا دربارهٔ پنل سمت سرور، شخصی‌سازی برای برند خودت و امکاناتی که می‌خواهی صحبت کنیم:
 
-**Server management panel for selling VPN (English):** The server-side admin panel is not included in this public repository. It lets a seller create and manage customer accounts and deliver their own Xray configs/subscriptions to users automatically inside the app, plus manage the in-app channel link, startup popup and announcements. It is available separately at low cost, with customization for your brand and extra features on request. Contact: [vahidgheiby.ir](https://vahidgheiby.ir/).
+- **سایت:** [vahidgheiby.ir](https://vahidgheiby.ir/)
+- **تلگرام:** [@Fcsignal_airdrop](https://t.me/Fcsignal_airdrop)
+
+**Server management panel for selling VPN (English):** The server-side admin panel is not included in this public repository. It lets a seller create and manage customer accounts and deliver their own Xray configs/subscriptions to users automatically inside the app, plus manage the in-app channel link, startup popup and announcements. It is available separately at low cost, with customization for your brand and extra features on request. To get the panel or ask for customization/features, contact via either route: website [vahidgheiby.ir](https://vahidgheiby.ir/) or Telegram [@Fcsignal_airdrop](https://t.me/Fcsignal_airdrop).
 
 ## دانلود و نصب
 
