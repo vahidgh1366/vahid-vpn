@@ -6,4 +6,5 @@
     <color name="primary">#023EE8</color>
     <!-- The logo blue, lightened for text and icons on the dark screen. -->
     <color name="brand">#649AFF</color>
+    <color name="ic_launcher_background">#01081C</color>
 </resources>

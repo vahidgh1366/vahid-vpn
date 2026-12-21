@@ -15,7 +15,11 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /** A newer version on GitHub, with the APK for this phone's processor. `notes` is the release's text. */
-data class UpdateInfo(val version: String, val url: String, val size: Long, val sha256: String?, val notes: String)
+data class UpdateInfo(
+    val version: String, val url: String, val size: Long, val sha256: String?, val notes: String,
+    /** The chosen asset's file name, and the release's SHA256SUMS file when it has one. */
+    val assetName: String = "", val sumsUrl: String? = null,
+)
 
 /** Where an update is. */
 sealed interface UpdateState {
@@ -35,7 +39,13 @@ class UpdateRejected(message: String) : IOException(message)
 object Updates {
     const val LATEST_RELEASE = "https://api.github.com/repos/vahidgh1366/vahid-vpn/releases/latest"
 
-    private val VERSION = Regex("^\\d+(\\.\\d+)*$")
+    private val VERSION = Regex("^v?(\\d+(\\.\\d+)*)")
+
+    /** "Later" lasts this long for that version; a manual check always offers it again. */
+    const val SNOOZE_MS = 3 * 24 * 60 * 60 * 1000L
+
+    fun snoozed(postponedVersion: String?, postponedAt: Long, version: String, now: Long): Boolean =
+        postponedVersion == version && postponedAt > 0 && now - postponedAt in 0 until SNOOZE_MS
 
     fun isNewer(candidate: String, current: String): Boolean {
         val a = candidate.split('.').map { it.toIntOrNull() ?: 0 }
@@ -52,15 +62,49 @@ object Updates {
     fun parse(json: String, abis: List<String>, current: String): UpdateInfo? {
         val release = JSONObject(json)
         if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null
-        val version = release.optString("tag_name").removePrefix("v")
-        if (!VERSION.matches(version) || !isNewer(version, current)) return null
+        val version = VERSION.find(release.optString("tag_name").trim())?.groupValues?.get(1) ?: return null
+        if (!isNewer(version, current)) return null
         val assets = release.optJSONArray("assets") ?: return null
         val all = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
-        // The universal file works on every phone; a processor-specific file is preferred when both exist.
+        val sumsUrl = all.firstOrNull {
+            val name = it.optString("name").lowercase()
+            name.startsWith("sha256sums") && name.endsWith(".txt")
+        }?.optString("browser_download_url")?.takeIf { it.isNotEmpty() }
+        // Prefer the split for this phone's processor; the universal file works on every phone.
         for (abi in abis + "universal") {
-            val asset = all.firstOrNull { it.optString("name") == "VahidVPN-$version-$abi.apk" } ?: continue
+            val asset = pickAsset(all, version, abi) ?: continue
             val digest = asset.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
-            return UpdateInfo(version, asset.getString("browser_download_url"), asset.optLong("size"), digest, release.optString("body"))
+            return UpdateInfo(
+                version, asset.getString("browser_download_url"), asset.optLong("size"), digest,
+                release.optString("body"), asset.optString("name"), sumsUrl,
+            )
+        }
+        return null
+    }
+
+    /** The APK asset for `abi`: our known file names first, then any versioned APK naming that processor. */
+    private fun pickAsset(assets: List<JSONObject>, version: String, abi: String): JSONObject? {
+        val apks = assets.filter { it.optString("name").lowercase().endsWith(".apk") }
+        val known = listOf(
+            "Vahid-VPN-Bridge-Private-$version-$abi.apk",
+            "Vahid-VPN-Bridge-$version-$abi.apk",
+            "VahidVPN-$version-$abi.apk",
+        )
+        for (name in known) apks.firstOrNull { it.optString("name") == name }?.let { return it }
+        return apks.firstOrNull {
+            val name = it.optString("name").lowercase()
+            version in name && (name.endsWith("-$abi.apk") || name.endsWith("_$abi.apk") || "-$abi-" in name)
+        }
+    }
+
+    /** The checksum for `assetName` from a SHA256SUMS file's text, or null when it isn't listed. */
+    fun shaFromSums(text: String, assetName: String): String? {
+        if (assetName.isEmpty()) return null
+        for (line in text.lines()) {
+            val parts = line.trim().split(Regex("\\s+"), limit = 2)
+            if (parts.size == 2 && parts[1].trim().removePrefix("*").substringAfterLast('/') == assetName &&
+                parts[0].matches(Regex("[0-9a-fA-F]{64}"))
+            ) return parts[0].lowercase()
         }
         return null
     }
@@ -73,7 +117,13 @@ object Updates {
         } else {
             text.substringBefore("\n---")
         }
-        return part.lines().map { it.trim() }.filter { it.startsWith("- ") }.map { it.removePrefix("- ").replace("**", "").replace("`", "") }.take(max)
+        val bullets = part.lines().map { it.trim() }.filter { it.startsWith("- ") }
+            .map { it.removePrefix("- ").replace("**", "").replace("`", "") }
+        if (bullets.isNotEmpty()) return bullets.take(max)
+        // No bullet list in that language: the first plain lines still say what changed.
+        return part.lines().map { it.trim().removePrefix("#").trim().replace("**", "").replace("`", "") }
+            .filter { it.isNotEmpty() && !it.startsWith("<") && !it.startsWith("[") && it != "---" }
+            .take(max)
     }
 
     fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
@@ -101,7 +151,7 @@ class Updater(private val context: Context) {
             if (!part.renameTo(apk)) throw IOException("couldn't keep the download")
         }
         try {
-            verify(apk, info)
+            verify(apk, info, proxy)
         } catch (e: UpdateRejected) {
             apk.delete()
             throw e
@@ -124,8 +174,13 @@ class Updater(private val context: Context) {
     }
 
     /** It must be the expected file, Bridge itself, newer, and signed with the key this copy of Bridge was signed with. */
-    fun verify(apk: File, info: UpdateInfo) {
-        if (info.sha256 != null && sha256(apk) != info.sha256) throw UpdateRejected("the download doesn't match GitHub's checksum")
+    fun verify(apk: File, info: UpdateInfo, proxy: LocalAccess? = null) {
+        val expected = info.sha256 ?: info.sumsUrl?.let { url ->
+            val page = runCatching { Net.direct(url, 10_000) }.getOrNull()?.takeIf { it.ok }
+                ?: proxy?.let { runCatching { Net.through(it, url, 15_000) }.getOrNull()?.takeIf { p -> p.ok } }
+            page?.let { Updates.shaFromSums(it.body, info.assetName) }
+        }
+        if (expected != null && sha256(apk) != expected) throw UpdateRejected("the download doesn't match the release checksum")
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
         val packages = context.packageManager
         val update = packages.getPackageArchiveInfo(apk.path, flags) ?: throw UpdateRejected("not an app")

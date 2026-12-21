@@ -219,6 +219,8 @@ object PublicConfigs {
         val tls = o.optJSONObject("tls")
         if (tls?.optBoolean("insecure") == true) return "doesn't check the server's certificate"
         if ((type == "vless" || type == "trojan") && tls?.optBoolean("enabled") != true) return "not encrypted"
+        if (type == "socks") return "not encrypted"
+        if (type == "http" && tls?.optBoolean("enabled") != true) return "not encrypted"
         return null
     }
 

@@ -9,11 +9,14 @@ import java.io.IOException
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
+import java.net.DatagramSocket
+import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import java.net.URLEncoder
 import java.time.Instant
 import kotlin.math.ceil
+import java.util.concurrent.atomic.AtomicReference
 
 /** A Firefox VPN problem in the user's words: a string resource, and the details for the log. */
 class FoxException(val res: Int, message: String) : IOException(message)
@@ -143,6 +146,43 @@ object Fox {
     /** "127.0.0.1:10810" -> 10810. */
     fun portOf(listen: String?, fallback: Int): Int = listen?.substringAfterLast(':')?.toIntOrNull()?.takeIf { it in 1..65535 } ?: fallback
 
+    /** A listen address with only its port replaced; the core API is loopback-only here. */
+    fun listenWithPort(listen: String?, port: Int): String {
+        val host = listen?.substringBeforeLast(':', "")?.takeIf { it.isNotBlank() } ?: "127.0.0.1"
+        return "$host:$port"
+    }
+
+    /** The preferred port, or the first free one above it, never one already reserved. */
+    fun freePortNear(preferred: Int, reserved: Set<Int> = emptySet(), isFree: (Int) -> Boolean): Int {
+        val start = preferred.coerceIn(1024, 65535)
+        for (port in start..minOf(65535, start + 500)) {
+            if (port !in reserved && isFree(port)) return port
+        }
+        for (port in 20000..65535) {
+            if (port !in reserved && isFree(port)) return port
+        }
+        throw IOException("No free local port for Firefox VPN")
+    }
+
+    /**
+     * Gives this install dashboard/proxy ports that are actually free. The main and test apps
+     * can be installed together, and another copy may already hold the core defaults
+     * (10820/10810); only this app reads these internal ports, so moving them is safe.
+     */
+    fun configWithFreePorts(
+        config: JSONObject,
+        dashboardFree: (Int) -> Boolean,
+        proxyFree: (Int) -> Boolean,
+    ): Pair<JSONObject, Int> {
+        val dashboard = config.optJSONObject("dashboard") ?: JSONObject().also { config.put("dashboard", it) }
+        val proxy = config.optJSONObject("proxy") ?: JSONObject().also { config.put("proxy", it) }
+        val dashboardPort = freePortNear(portOf(dashboard.optString("listen"), 10820), isFree = dashboardFree)
+        val proxyPort = freePortNear(portOf(proxy.optString("listen"), 10810), reserved = setOf(dashboardPort), isFree = proxyFree)
+        dashboard.put("listen", listenWithPort(dashboard.optString("listen"), dashboardPort))
+        proxy.put("listen", listenWithPort(proxy.optString("listen"), proxyPort))
+        return config to dashboardPort
+    }
+
     private fun JSONObject.longOrNull(key: String): Long? = if (has(key) && !isNull(key)) optLong(key) else null
 }
 
@@ -167,56 +207,153 @@ class FoxCore private constructor(context: Context) {
     private fun ensure() {
         val running = process?.let { p -> runCatching { p.exitValue() }.isFailure } == true
         if (running && token.isNotEmpty()) return
+        // A core left by an earlier process of this same install can still serve its own
+        // data folder. Reuse it instead of starting a second copy into its dashboard port.
+        if (tryExistingCore()) return
         start()
+    }
+
+    /** True when the token/config in this install's folder reaches a live core. */
+    private fun tryExistingCore(): Boolean {
+        val tokenFile = File(dir, "local-api.token")
+        if (!tokenFile.exists()) return false
+        val savedToken = runCatching { tokenFile.readText().trim() }.getOrDefault("")
+        if (savedToken.isEmpty()) return false
+        val savedPort = runCatching {
+            Fox.portOf(JSONObject(File(dir, "config.json").readText()).optJSONObject("dashboard")?.optString("listen"), 10820)
+        }.getOrDefault(10820)
+        token = savedToken
+        panelPort = savedPort
+        if (runCatching { call("GET", "/api/status", timeoutMs = 2_000) }.isSuccess) return true
+        token = ""
+        return false
+    }
+
+    private fun tcpFree(port: Int): Boolean = runCatching {
+        ServerSocket().use { socket ->
+            socket.reuseAddress = false
+            socket.bind(InetSocketAddress("127.0.0.1", port))
+        }
+        true
+    }.getOrDefault(false)
+
+    private fun proxyFree(port: Int): Boolean = tcpFree(port) && runCatching {
+        DatagramSocket(null).use { socket ->
+            socket.reuseAddress = false
+            socket.bind(InetSocketAddress("127.0.0.1", port))
+        }
+        true
+    }.getOrDefault(false)
+
+    /** Moves internal dashboard/proxy listeners off ports held by another app/copy. */
+    private fun preparePorts() {
+        dir.mkdirs()
+        val configFile = File(dir, "config.json")
+        val config = runCatching { JSONObject(configFile.readText()) }.getOrDefault(JSONObject())
+        val oldDashboard = Fox.portOf(config.optJSONObject("dashboard")?.optString("listen"), 10820)
+        val oldProxy = Fox.portOf(config.optJSONObject("proxy")?.optString("listen"), 10810)
+        val (updated, dashboardPort) = Fox.configWithFreePorts(config, ::tcpFree, ::proxyFree)
+        panelPort = dashboardPort
+        val proxyPort = Fox.portOf(updated.optJSONObject("proxy")?.optString("listen"), 10810)
+        if (!configFile.exists() || dashboardPort != oldDashboard || proxyPort != oldProxy) {
+            configFile.writeText(updated.toString())
+            if (dashboardPort != oldDashboard || proxyPort != oldProxy) {
+                note("Firefox VPN local ports moved: dashboard $oldDashboard->$dashboardPort, proxy $oldProxy->$proxyPort")
+            }
+        }
+    }
+
+    private fun clearProcess(p: Process? = process) {
+        if (process === p) {
+            process = null
+            stdin = null
+            token = ""
+        }
+    }
+
+    private fun stopOwnProcess(p: Process) {
+        runCatching { p.outputStream.close() }
+        runCatching { p.destroy() }
+        clearProcess(p)
     }
 
     private fun start() {
         if (!installed) throw FoxException(R.string.fox_missing, "This build has no Firefox VPN core")
         dir.mkdirs()
-        val tokenFile = File(dir, "local-api.token")
-        val before = if (tokenFile.exists()) tokenFile.lastModified() else 0L
-        token = ""
         if (log.length() > MAX_LOG) log.delete()
-        val builder = ProcessBuilder(exe.path, "-app", "-data-dir", dir.path).directory(dir).redirectErrorStream(true)
-        // The same roots the Arman app gives its in-process core (core/mobile/roots.go): the
-        // updatable APEX store Android itself uses, the system store, user-added roots, and
-        // the GlobalSign roots older stores lack. The system store alone can fail verifying
-        // Mozilla's relay chain while sign-in still works.
-        val roots = File(dir, "extra-roots.pem")
-        runCatching { appContext.assets.open("fox-extra-roots.pem").use { input -> roots.outputStream().use { input.copyTo(it) } } }
-        builder.environment()["SSL_CERT_DIR"] = "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts:/data/misc/keychain/certs-added"
-        if (roots.exists()) builder.environment()["SSL_CERT_FILE"] = roots.path
-        builder.environment()["HOME"] = dir.path
-        builder.environment()["TMPDIR"] = appContext.cacheDir.path
-        val p = builder.start()
-        process = p
-        stdin = p.outputStream
-        var failure = ""
-        Thread {
-            runCatching {
-                p.inputStream.bufferedReader().useLines { lines ->
-                    lines.forEach { line ->
-                        val text = line.trim()
-                        if (text.isEmpty()) return@forEach
-                        if (text.startsWith("app-error:")) failure = text.removePrefix("app-error:").trim()
-                        note(text)
+        var lastFailure = ""
+        // The preflight normally moves a taken port before launch. Retry only for the
+        // small race where another process takes it between that check and core startup.
+        for (attempt in 1..3) {
+            preparePorts()
+            val tokenFile = File(dir, "local-api.token")
+            val before = if (tokenFile.exists()) tokenFile.lastModified() else 0L
+            token = ""
+            val builder = ProcessBuilder(exe.path, "-app", "-data-dir", dir.path).directory(dir).redirectErrorStream(true)
+            // The same roots the Arman app gives its in-process core (core/mobile/roots.go): the
+            // updatable APEX store Android itself uses, the system store, user-added roots, and
+            // the GlobalSign roots older stores lack. The system store alone can fail verifying
+            // Mozilla's relay chain while sign-in still works.
+            val roots = File(dir, "extra-roots.pem")
+            runCatching { appContext.assets.open("fox-extra-roots.pem").use { input -> roots.outputStream().use { input.copyTo(it) } } }
+            builder.environment()["SSL_CERT_DIR"] = "/apex/com.android.conscrypt/cacerts:/system/etc/security/cacerts:/data/misc/keychain/certs-added"
+            if (roots.exists()) builder.environment()["SSL_CERT_FILE"] = roots.path
+            builder.environment()["HOME"] = dir.path
+            builder.environment()["TMPDIR"] = appContext.cacheDir.path
+            val p = builder.start()
+            process = p
+            stdin = p.outputStream
+            val failure = AtomicReference("")
+            Thread {
+                runCatching {
+                    p.inputStream.bufferedReader().useLines { lines ->
+                        lines.forEach { line ->
+                            val text = line.trim()
+                            if (text.isEmpty()) return@forEach
+                            if (text.startsWith("app-error:")) failure.set(text.removePrefix("app-error:").trim())
+                            note(text)
+                        }
                     }
                 }
+            }.apply { isDaemon = true }.start()
+            val deadline = System.currentTimeMillis() + START_MS
+            while (System.currentTimeMillis() < deadline) {
+                val code = runCatching { p.exitValue() }.getOrNull()
+                if (code != null) {
+                    lastFailure = failure.get()
+                    clearProcess(p)
+                    // Exit code 3: another copy already serves this folder; reuse it if its API answers.
+                    if (code == 3 && tryExistingCore()) return
+                    if (code == 4 || lastFailure.startsWith("dashboard_port_in_use")) {
+                        if (attempt < 3) {
+                            Thread.sleep(300)
+                            break
+                        }
+                    }
+                    throw FoxException(
+                        R.string.fox_could_not_start,
+                        "The Firefox VPN core could not start${if (lastFailure.isNotEmpty()) ": $lastFailure" else ""} (exit code $code)",
+                    )
+                }
+                if (tokenFile.exists() && tokenFile.lastModified() > before) {
+                    token = tokenFile.readText().trim()
+                    panelPort = runCatching {
+                        Fox.portOf(JSONObject(File(dir, "config.json").readText()).optJSONObject("dashboard")?.optString("listen"), panelPort)
+                    }.getOrDefault(panelPort)
+                    if (runCatching { call("GET", "/api/status") }.isSuccess) return
+                }
+                Thread.sleep(300)
             }
-        }.apply { isDaemon = true }.start()
-        val deadline = System.currentTimeMillis() + START_MS
-        while (System.currentTimeMillis() < deadline) {
-            val code = runCatching { p.exitValue() }.getOrNull()
-            // Exit code 3: another copy already serves this folder (left over from before); its API still works.
-            if (code != null && code != 3) throw FoxException(R.string.fox_could_not_start, "The Firefox VPN core could not start${if (failure.isNotEmpty()) ": $failure" else ""} (exit code $code)")
-            if (tokenFile.exists() && (tokenFile.lastModified() > before || code == 3)) {
-                token = tokenFile.readText().trim()
-                panelPort = runCatching { Fox.portOf(JSONObject(File(dir, "config.json").readText()).optJSONObject("dashboard")?.optString("listen"), 10820) }.getOrDefault(10820)
-                if (runCatching { call("GET", "/api/status") }.isSuccess) return
+            if (process === p) {
+                // Do not leave a half-started core holding ports for the next retry.
+                stopOwnProcess(p)
+                throw FoxException(R.string.fox_could_not_start, "The Firefox VPN core did not answer in time")
             }
-            Thread.sleep(300)
         }
-        throw FoxException(R.string.fox_could_not_start, "The Firefox VPN core did not answer in time")
+        throw FoxException(
+            R.string.fox_could_not_start,
+            "The Firefox VPN core could not start${if (lastFailure.isNotEmpty()) ": $lastFailure" else ""}",
+        )
     }
 
     private fun call(method: String, path: String, body: JSONObject? = null, timeoutMs: Int = 15_000): String {

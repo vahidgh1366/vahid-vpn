@@ -64,6 +64,7 @@ import androidx.core.content.ContextCompat
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import io.github.m4hdisa.bridge.ui.AddServersSheetContent
+import io.github.m4hdisa.bridge.ui.ManualEditorPage
 import io.github.m4hdisa.bridge.ui.AppsPage
 import io.github.m4hdisa.bridge.ui.BackgroundPrompt
 import io.github.m4hdisa.bridge.ui.Bridge
@@ -78,6 +79,7 @@ import io.github.m4hdisa.bridge.ui.LogsPage
 import io.github.m4hdisa.bridge.ui.PublicConfigsDialog
 import io.github.m4hdisa.bridge.ui.ServersPage
 import io.github.m4hdisa.bridge.ui.SettingsPage
+import io.github.m4hdisa.bridge.ui.RemotePopupDialog
 import io.github.m4hdisa.bridge.ui.TelegramInvite
 import io.github.m4hdisa.bridge.ui.TvFocusIndication
 import io.github.m4hdisa.bridge.ui.isTelevision
@@ -151,7 +153,7 @@ class MainActivity : AppCompatActivity() {
             model.updateSubscriptions(onlyStale = true)
             model.checkForUpdate()
             if (!isTelevision()) model.offerBackground()
-            model.offerTelegramSoon()
+            model.fetchRemoteConfigOnStart()
         }
     }
 
@@ -211,11 +213,18 @@ private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, o
     var addSheet by remember { mutableStateOf(false) }
     var enterDialog by remember { mutableStateOf(false) }
     var publicDialog by remember { mutableStateOf(false) }
+    var manualType by remember { mutableStateOf<String?>(null) }
+    var manualExisting by remember { mutableStateOf<io.github.m4hdisa.bridge.Server?>(null) }
     var appFilter by rememberSaveable { mutableStateOf("") }
     var log by remember { mutableStateOf("") }
 
     // Apps opens from Settings now, so back goes there.
-    BackHandler(enabled = page != Screen.Home) { onPage(if (page == Screen.Apps) Screen.Settings else Screen.Home) }
+    BackHandler(enabled = manualType != null || page != Screen.Home) {
+        if (manualType != null) {
+            manualType = null
+            manualExisting = null
+        } else onPage(if (page == Screen.Apps) Screen.Settings else Screen.Home)
+    }
 
     val message = model.message
     LaunchedEffect(message?.id) {
@@ -271,9 +280,18 @@ private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, o
                     BusyBar(stringResource(it), Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 }
                 // Each page lays itself out: the dashboard fits the screen, the others scroll what they need to.
-                when (page) {
+                if (manualType != null) {
+                    ManualEditorPage(model, manualType!!, manualExisting, onBack = {
+                        manualType = null
+                        manualExisting = null
+                        onPage(Screen.Servers)
+                    })
+                } else when (page) {
                     Screen.Home -> HomeScreen(model, onConnect = onConnect, onOpenServers = { onPage(Screen.Servers) }, onAdd = { addSheet = true })
-                    Screen.Servers -> ServersPage(model, onAdd = { addSheet = true }, onPublic = { publicDialog = true }, onPicked = { onPage(Screen.Home) })
+                    Screen.Servers -> ServersPage(model, onAdd = { addSheet = true }, onPublic = { publicDialog = true }, onPicked = { onPage(Screen.Home) }, onManual = { type, existing ->
+                        manualType = type
+                        manualExisting = existing
+                    })
                     Screen.Apps -> AppsPage(model, appFilter, { appFilter = it }, onBack = { onPage(Screen.Settings) })
                     Screen.Logs -> LogsPage(log)
                     Screen.Settings -> SettingsPage(model, onOpenApps = { onPage(Screen.Apps) })
@@ -283,13 +301,17 @@ private fun BridgeApp(model: AppModel, page: Screen, onPage: (Screen) -> Unit, o
     }
 
     if (addSheet) {
-        ModalBottomSheet(onDismissRequest = { addSheet = false }, sheetState = rememberModalBottomSheetState(), containerColor = Bridge.popover) {
-            AddServersSheetContent(model, onDone = { addSheet = false }, onEnter = { enterDialog = true }, onPublic = { publicDialog = true }, onScan = onScan)
+        ModalBottomSheet(onDismissRequest = { addSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Bridge.popover) {
+            AddServersSheetContent(model, onDone = { addSheet = false }, onEnter = { enterDialog = true }, onPublic = { publicDialog = true }, onScan = onScan, onManual = { type, existing ->
+                manualType = type
+                manualExisting = existing
+            })
         }
     }
     if (model.updateSheet) UpdateSheet(model)
     BackgroundPrompt(model)
     TelegramInvite(model)
+    RemotePopupDialog(model)
     if (enterDialog) {
         EnterLinkDialog(onAddSingle = {
             enterDialog = false

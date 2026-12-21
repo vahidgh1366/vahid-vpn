@@ -2,6 +2,8 @@ package io.github.m4hdisa.bridge.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -124,7 +126,7 @@ fun AppsPage(model: AppModel, filter: String, onFilter: (String) -> Unit, onBack
 }
 
 @Composable
-private fun BackAction(onBack: () -> Unit) {
+fun BackAction(onBack: () -> Unit) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // The chevron points forward, so backward is its mirror in left-to-right text.
     Box(Modifier.size(48.dp).clip(ItemShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
@@ -371,6 +373,7 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
                 HorizontalDivider(color = Bridge.border)
                 ToggleRow(Icons.ScrollText, stringResource(R.string.detailed_log), stringResource(R.string.detailed_log_hint), model.detailedLog, { model.changeDetailedLog(it) })
             }
+            PattngSettingsGroup(model)
             SetGroup(stringResource(R.string.appearance)) {
                 LinkRow(Icons.Languages, stringResource(R.string.language), null, languages.getValue(chosenLanguage)) { sheet = SettingsSheet.Language }
             }
@@ -398,7 +401,7 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
                 val update = model.update
                 LinkRow(
                     Icons.Download,
-                    stringResource(R.string.private_download),
+                    stringResource(R.string.update_check),
                     when {
                         model.checkingUpdate -> stringResource(R.string.update_checking)
                         update is UpdateState.Downloading -> stringResource(R.string.update_downloading, (update.done * 100).toInt())
@@ -437,6 +440,191 @@ fun SettingsPage(model: AppModel, onOpenApps: () -> Unit) {
                     Text(stringResource(R.string.privacy_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
                     Text(stringResource(R.string.privacy_hint), style = MaterialTheme.typography.bodySmall)
                 }
+            }
+        }
+    }
+}
+
+
+/** PattNG/v2rayNG core, routing, DNS, assets and backup settings. */
+@Composable
+private fun PattngSettingsGroup(model: AppModel) {
+    val context = LocalContext.current
+    var direct by remember(model.directDomains) { mutableStateOf(model.directDomains.joinToString("\n")) }
+    var proxy by remember(model.proxyDomains) { mutableStateOf(model.proxyDomains.joinToString("\n")) }
+    var dns by remember(model.remoteDns) { mutableStateOf(model.remoteDns) }
+    var restoreArmed by remember { mutableStateOf(false) }
+    val core = model.core
+    var proxyOnly by remember(core) { mutableStateOf(core.proxyOnly) }
+    var localPort by remember(core) { mutableStateOf(core.localProxyPort.toString()) }
+    var allowLan by remember(core) { mutableStateOf(core.allowLan) }
+    var localUser by remember(core) { mutableStateOf(core.localProxyUser) }
+    var localPass by remember(core) { mutableStateOf(core.localProxyPassword) }
+    var sniffing by remember(core) { mutableStateOf(core.sniffing) }
+    var bypassLan by remember(core) { mutableStateOf(core.bypassLan) }
+    var ipv6 by remember(core) { mutableStateOf(core.ipv6) }
+    var allowInsecure by remember(core) { mutableStateOf(core.allowInsecure) }
+    var fingerprint by remember(core) { mutableStateOf(core.fingerprint) }
+    var mux by remember(core) { mutableStateOf(core.mux) }
+    var muxConcurrency by remember(core) { mutableStateOf(core.muxConcurrency.toString()) }
+    var xudpConcurrency by remember(core) { mutableStateOf(core.xudpConcurrency.toString()) }
+    var fragment by remember(core) { mutableStateOf(core.fragment) }
+    var fragmentPackets by remember(core) { mutableStateOf(core.fragmentPackets) }
+    var fragmentLength by remember(core) { mutableStateOf(core.fragmentLength) }
+    var fragmentDelay by remember(core) { mutableStateOf(core.fragmentDelay) }
+    var finalMask by remember(core) { mutableStateOf(core.finalMask) }
+    var mtu by remember(core) { mutableStateOf(core.mtu.toString()) }
+    var logLevel by remember(core) { mutableStateOf(core.logLevel) }
+    var testUrl by remember(core) { mutableStateOf(core.testUrl) }
+    var directDns by remember(core) { mutableStateOf(core.directDns) }
+    var dnsStrategy by remember(core) { mutableStateOf(core.dnsStrategy) }
+    var customRules by remember(core) { mutableStateOf(core.customRules.joinToString("\n")) }
+    var webDavUrl by remember(core) { mutableStateOf(core.webDavUrl) }
+    var webDavUser by remember(core) { mutableStateOf(core.webDavUser) }
+    var webDavPass by remember(core) { mutableStateOf(core.webDavPassword) }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Bridge.brand, unfocusedBorderColor = Bridge.input, cursorColor = Bridge.brand,
+    )
+    val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(model.backupText().toByteArray(Charsets.UTF_8)) }
+            }
+        }
+    }
+    val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes().take(8 * 1024 * 1024).toByteArray().toString(Charsets.UTF_8) }
+            }.getOrNull().orEmpty()
+            model.restoreBackup(text)
+        }
+    }
+    val ruleSetImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val name = runCatching {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment ?: "custom.srs"
+            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            if (bytes != null) model.importRuleSet(name, bytes)
+        }
+    }
+    fun saveCore() {
+        model.saveCore(core.copy(
+            proxyOnly = proxyOnly, localProxyPort = localPort.toIntOrNull() ?: 0, allowLan = allowLan,
+            localProxyUser = localUser.trim(), localProxyPassword = localPass,
+            sniffing = sniffing, bypassLan = bypassLan, ipv6 = ipv6, allowInsecure = allowInsecure,
+            fingerprint = fingerprint.trim(), mux = mux, muxConcurrency = muxConcurrency.toIntOrNull() ?: 8,
+            xudpConcurrency = xudpConcurrency.toIntOrNull() ?: 16, fragment = fragment,
+            fragmentPackets = fragmentPackets.trim(), fragmentLength = fragmentLength.trim(), fragmentDelay = fragmentDelay.trim(),
+            finalMask = finalMask.trim(), mtu = mtu.toIntOrNull() ?: 9000, logLevel = logLevel.trim(),
+            testUrl = testUrl.trim(), directDns = directDns.trim(), dnsStrategy = dnsStrategy.trim(),
+            customRules = customRules.lines().map { it.trim() }.filter { it.isNotEmpty() },
+            webDavUrl = webDavUrl.trim(), webDavUser = webDavUser.trim(), webDavPassword = webDavPass,
+        ))
+    }
+    SetGroup(stringResource(R.string.pattng_title)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.pattng_line), style = MaterialTheme.typography.bodySmall)
+            Text("Core / Xray settings", style = MaterialTheme.typography.titleSmall)
+            ToggleRow(Icons.Server, "Proxy only mode", "No TUN/VPN; only the local SOCKS/HTTP proxy listens", proxyOnly) { proxyOnly = it }
+            ToggleRow(Icons.Globe, "Allow LAN", "Local proxy listens on 0.0.0.0. Use a username/password.", allowLan) { allowLan = it }
+            OutlinedTextField(localPort, { localPort = it }, label = { Text("Local proxy port (0 = automatic)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(localUser, { localUser = it }, label = { Text("Local proxy username") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(localPass, { localPass = it }, label = { Text("Local proxy password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            ToggleRow(Icons.Search, "Sniffing", "Detect domain/protocol for routing", sniffing) { sniffing = it }
+            ToggleRow(Icons.Globe, "Bypass LAN", "Private/LAN addresses go direct", bypassLan) { bypassLan = it }
+            ToggleRow(Icons.Globe, "IPv6", "Allow IPv6 DNS/FakeIP and traffic", ipv6) { ipv6 = it }
+            ToggleRow(Icons.ShieldAlert, "Allow insecure", "Global TLS allowInsecure for Xray profiles", allowInsecure) { allowInsecure = it }
+            OutlinedTextField(fingerprint, { fingerprint = it }, label = { Text("Global TLS fingerprint") }, placeholder = { Text("chrome / firefox / safari / random / unsafe") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            ToggleRow(Icons.Waypoints, "Mux", "Global Xray Mux", mux) { mux = it }
+            OutlinedTextField(muxConcurrency, { muxConcurrency = it }, label = { Text("Mux concurrency") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(xudpConcurrency, { xudpConcurrency = it }, label = { Text("XUDP concurrency") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            ToggleRow(Icons.Split, "Fragment", "Global Xray finalmask TCP fragment", fragment) { fragment = it }
+            OutlinedTextField(fragmentPackets, { fragmentPackets = it }, label = { Text("Fragment packets") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(fragmentLength, { fragmentLength = it }, label = { Text("Fragment length") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(fragmentDelay, { fragmentDelay = it }, label = { Text("Fragment delay") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(finalMask, { finalMask = it }, label = { Text("Global finalmask raw JSON") }, minLines = 2, maxLines = 5, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(mtu, { mtu = it }, label = { Text("TUN MTU") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(logLevel, { logLevel = it }, label = { Text("Log level") }, placeholder = { Text("trace / debug / info / warn / error") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(testUrl, { testUrl = it }, label = { Text("Delay / Policy test URL") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { saveCore() }, shape = ItemShape) { Text(stringResource(R.string.save)) }
+
+            HorizontalDivider(color = Bridge.border)
+            Text(stringResource(R.string.routing_title), style = MaterialTheme.typography.titleSmall)
+            OutlinedTextField(
+                direct, { direct = it }, label = { Text(stringResource(R.string.direct_domains)) },
+                placeholder = { Text(stringResource(R.string.direct_domains_hint), color = Bridge.mutedForeground) },
+                minLines = 2, maxLines = 5, colors = fieldColors, modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                proxy, { proxy = it }, label = { Text(stringResource(R.string.proxy_domains)) },
+                placeholder = { Text(stringResource(R.string.proxy_domains_hint), color = Bridge.mutedForeground) },
+                minLines = 2, maxLines = 5, colors = fieldColors, modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                customRules, { customRules = it }, label = { Text("Custom routing rules") },
+                placeholder = { Text("domain:example.com -> direct\nip:1.2.3.0/24 -> proxy\nport:53 -> direct\nruleset:name.srs -> direct") },
+                minLines = 3, maxLines = 8, colors = fieldColors, modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Rule syntax: domain:, domain-full:, ip:, port:, network:, protocol:, ruleset:  ->  direct / proxy / block", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                dns, { dns = it }, label = { Text(stringResource(R.string.remote_dns)) },
+                placeholder = { Text(stringResource(R.string.remote_dns_hint), color = Bridge.mutedForeground) },
+                singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(directDns, { directDns = it }, label = { Text("Direct DNS (empty = system, or UDP IP)") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(dnsStrategy, { dnsStrategy = it }, label = { Text("DNS strategy") }, placeholder = { Text("ipv4_only / prefer_ipv4 / prefer_ipv6 / ipv6_only") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    model.saveRouting(direct, proxy, dns)
+                    saveCore()
+                }, shape = ItemShape) { Text(stringResource(R.string.save)) }
+                OutlinedButton(onClick = { model.updateGeoAssets() }, shape = ItemShape) { Text("Update GeoIP/GeoSite") }
+            }
+            LinkRow(Icons.Download, "Import rule-set (.srs)", core.ruleSets.joinToString(", ").ifEmpty { "Custom sing-box rule-set asset" }) {
+                ruleSetImport.launch(arrayOf("*/*"))
+            }
+
+            HorizontalDivider(color = Bridge.border)
+            Text(stringResource(R.string.backup_title), style = MaterialTheme.typography.titleSmall)
+            LinkRow(Icons.Copy, stringResource(R.string.backup_copy), stringResource(R.string.backup_copy_hint)) {
+                copy(context, model.backupText())
+            }
+            LinkRow(Icons.Download, stringResource(R.string.backup_restore), stringResource(R.string.backup_restore_hint)) {
+                if (!restoreArmed) {
+                    restoreArmed = true
+                } else {
+                    restoreArmed = false
+                    val clip = context.getSystemService(android.content.ClipboardManager::class.java).primaryClip
+                    val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                    model.restoreBackup(text)
+                }
+            }
+            LinkRow(Icons.Download, "Export backup file", "Save backup JSON to a local file") {
+                backupExport.launch("vahid-vpn-backup.json")
+            }
+            LinkRow(Icons.Download, "Import backup file", "Restore backup JSON from a local file") {
+                backupImport.launch(arrayOf("*/*"))
+            }
+            LinkRow(Icons.Share2, "Export / share all config links", "Copy every config link") {
+                copy(context, model.exportAllLinks())
+            }
+            OutlinedTextField(webDavUrl, { webDavUrl = it }, label = { Text("WebDAV backup file URL") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(webDavUser, { webDavUser = it }, label = { Text("WebDAV username") }, singleLine = true, colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(webDavPass, { webDavPass = it }, label = { Text("WebDAV password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), colors = fieldColors, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    saveCore()
+                    model.webDavBackup(upload = true)
+                }, shape = ItemShape) { Text("WebDAV upload") }
+                OutlinedButton(onClick = {
+                    saveCore()
+                    model.webDavBackup(upload = false)
+                }, shape = ItemShape) { Text("WebDAV restore") }
             }
         }
     }

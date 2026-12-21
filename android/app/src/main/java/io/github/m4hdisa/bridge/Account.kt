@@ -14,14 +14,13 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Private edition: the account panel (panel.vahidgheiby.cv). Register / login there, and the
+ * Private edition: the account panel (panel.example.com). Register / login there, and the
  * panel hands back this user's own subscription, the Telegram channel to show and an
  * announcement. No VPN config is hardcoded anywhere: the subscription comes from the panel,
  * per account, after sign-in. Mirrors the private desktop app (src/main/account.ts).
  */
 object PanelAccount {
-    const val BASE = "https://panel.vahidgheiby.cv"
-    const val DOWNLOAD_PAGE = "https://panel.vahidgheiby.cv/download.php"
+    const val BASE = "https://panel.example.com"
     /** Vahid's channel until the panel says otherwise. The Bridge channel never changes. */
     const val FALLBACK_CHANNEL = "https://t.me/fcsignal_crypto"
     const val BRIDGE_CHANNEL = "https://t.me/Bridge_solution"

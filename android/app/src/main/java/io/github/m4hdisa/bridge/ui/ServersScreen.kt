@@ -7,6 +7,8 @@ import android.os.Build
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -85,6 +87,8 @@ import io.github.m4hdisa.bridge.AUTO
 import io.github.m4hdisa.bridge.AppModel
 import io.github.m4hdisa.bridge.R
 import io.github.m4hdisa.bridge.Pings
+import io.github.m4hdisa.bridge.PattngProfiles
+import io.github.m4hdisa.bridge.Profile
 import io.github.m4hdisa.bridge.Server
 import io.github.m4hdisa.bridge.Subscription
 import io.github.m4hdisa.bridge.Warp
@@ -108,7 +112,7 @@ private sealed interface Sheet {
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ServersPage(model: AppModel, onAdd: () -> Unit, onPublic: () -> Unit, onPicked: () -> Unit) {
+fun ServersPage(model: AppModel, onAdd: () -> Unit, onPublic: () -> Unit, onPicked: () -> Unit, onManual: (String, Server?) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Lowest ping first in every list, then the untested, then the ones that failed (as on Windows).
@@ -323,7 +327,7 @@ fun ServersPage(model: AppModel, onAdd: () -> Unit, onPublic: () -> Unit, onPick
             ConfigSheet(model, open.server, sourceName(open.server), onQr = {
                 sheet = null
                 qr = open.server
-            }, onDone = { sheet = null })
+            }, onDone = { sheet = null }, onManual = onManual)
         }
         is Sheet.Source -> ModalBottomSheet(onDismissRequest = { sheet = null }, containerColor = Bridge.popover) {
             SourceSheet(model, open.subscription, open.servers) { sheet = null }
@@ -719,8 +723,9 @@ private fun Fact(label: String, value: String, modifier: Modifier = Modifier, mo
 }
 
 @Composable
-private fun ConfigSheet(model: AppModel, server: Server, source: String, onQr: () -> Unit, onDone: () -> Unit) {
+private fun ConfigSheet(model: AppModel, server: Server, source: String, onQr: () -> Unit, onDone: () -> Unit, onManual: (String, Server?) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
+    var editing by remember { mutableStateOf(false) }
     val p = model.parse(server).getOrNull()
     val delay = server.delay
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
@@ -746,6 +751,17 @@ private fun ConfigSheet(model: AppModel, server: Server, source: String, onQr: (
             }
             if (server.id == model.chainDefault) Icon(Icons.Check, null, Modifier.size(20.dp), tint = Bridge.brand)
         }
+        SheetRow(Icons.Pencil, stringResource(R.string.server_edit)) {
+            val manualType = PattngProfiles.typeOf(server.link)
+            if (manualType != null) {
+                onDone()
+                onManual(manualType, server)
+            } else editing = true
+        }
+        SheetRow(Icons.Copy, stringResource(R.string.server_duplicate)) {
+            model.duplicateServer(server)
+            onDone()
+        }
         SheetRow(Icons.QrCode, stringResource(R.string.server_qr), onClick = onQr)
         SheetRow(Icons.Copy, stringResource(R.string.server_copy)) {
             copy(context, server.link)
@@ -756,11 +772,16 @@ private fun ConfigSheet(model: AppModel, server: Server, source: String, onQr: (
             onDone()
         }
     }
+    if (editing) EditServerDialog(model, server, onDismiss = { editing = false }, onDone = {
+        editing = false
+        onDone()
+    })
 }
 
 @Composable
 private fun SourceSheet(model: AppModel, subscription: Subscription?, servers: List<Server>, onDone: () -> Unit) {
     val context = LocalContext.current
+    var editingSub by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
         SheetTitle(
             when {
@@ -771,6 +792,28 @@ private fun SourceSheet(model: AppModel, subscription: Subscription?, servers: L
             subscription?.url?.takeIf { !subscription.public && it.isNotEmpty() },
         )
         if (subscription != null && !subscription.public) {
+            val current = model.subscriptions.firstOrNull { it.id == subscription.id } ?: subscription
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(ItemShape).clickable {
+                model.setSubscriptionAuto(current, !current.autoUpdate, current.updateIntervalHours)
+            }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.RefreshCw, null, Modifier.size(22.dp), tint = Bridge.brand)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.sub_auto_update), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.sub_auto_hint), style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground)
+                }
+                BridgeSwitch(current.autoUpdate, { model.setSubscriptionAuto(current, it, current.updateIntervalHours) })
+            }
+            SheetRow(Icons.ArrowRight, stringResource(R.string.sub_interval, current.updateIntervalHours)) {
+                val options = listOf(1, 6, 12, 24, 72, 168)
+                val next = options.firstOrNull { it > current.updateIntervalHours } ?: options.first()
+                model.setSubscriptionAuto(current, current.autoUpdate, next)
+            }
+            SheetRow(Icons.Pencil, stringResource(R.string.sub_edit)) { editingSub = true }
+            SheetRow(Icons.RefreshCw, stringResource(R.string.sub_update_now)) {
+                model.updateSubscription(current)
+                onDone()
+            }
             SheetRow(Icons.Copy, stringResource(R.string.sub_copy)) {
                 copy(context, subscription.url)
                 onDone()
@@ -781,36 +824,101 @@ private fun SourceSheet(model: AppModel, subscription: Subscription?, servers: L
             onDone()
         }
     }
+    if (editingSub && subscription != null) {
+        val current = model.subscriptions.firstOrNull { it.id == subscription.id } ?: subscription
+        var name by remember(current.id) { mutableStateOf(current.name) }
+        var url by remember(current.id) { mutableStateOf(current.url) }
+        AlertDialog(
+            onDismissRequest = { editingSub = false },
+            containerColor = Bridge.popover,
+            title = { Text(stringResource(R.string.sub_edit), style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.group_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(url, { url = it }, label = { Text("Subscription URL") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                PrimaryButton(stringResource(R.string.save), {
+                    model.updateSubscriptionDetails(current, name, url, current.autoUpdate, current.updateIntervalHours)
+                    editingSub = false
+                }, enabled = url.isNotBlank())
+            },
+            dismissButton = { TextButton(onClick = { editingSub = false }) { Text(stringResource(R.string.cancel), color = Bridge.mutedForeground) } },
+        )
+    }
 }
 
-/** What "Add servers" offers. */
+/** What "Add servers" offers. One entry per function; the whole sheet is a LazyColumn so
+ * every manual protocol below VMess stays reachable on phone and TV. */
 @Composable
-fun AddServersSheetContent(model: AppModel, onDone: () -> Unit, onEnter: () -> Unit, onPublic: () -> Unit, onScan: () -> Unit) {
+fun AddServersSheetContent(model: AppModel, onDone: () -> Unit, onEnter: () -> Unit, onPublic: () -> Unit, onScan: () -> Unit, onManual: (String, Server?) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
-    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-        Text(stringResource(R.string.add_servers), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
-        SettingRow(Icons.ClipboardPaste, stringResource(R.string.menu_paste), stringResource(R.string.menu_paste_hint), onClick = {
-            onDone()
-            pasteInto(context, model)
-        })
-        // A TV has no camera to scan a QR code with; paste and typing stay.
-        if (!rememberIsTv()) {
-            HorizontalDivider(color = Bridge.border)
-            SettingRow(Icons.ScanLine, stringResource(R.string.menu_scan), stringResource(R.string.menu_scan_hint), onClick = {
-                onDone()
-                onScan()
+    val tv = rememberIsTv()
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    input.readBytes().take(2 * 1024 * 1024).toByteArray().toString(Charsets.UTF_8)
+                }
+            }.getOrNull()
+            if (text.isNullOrBlank()) model.say(R.string.added_none) else model.addText(text)
+        }
+        onDone()
+    }
+    val manualTypes = listOf(
+        "policy" to R.string.add_policy_group,
+        "proxychain" to R.string.add_proxy_chain_pattng,
+        "vmess" to null,
+        "vless" to null,
+        "shadowsocks" to null,
+        "socks" to null,
+        "http" to null,
+        "trojan" to null,
+        "wireguard" to null,
+        "hysteria2" to null,
+        "masque" to null,
+        "aether" to null,
+        "custom" to R.string.add_custom_outbound,
+    )
+    LazyColumn(
+        Modifier.fillMaxWidth().fillMaxHeight(0.94f).padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item {
+            Text(stringResource(R.string.add_servers), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 8.dp))
+            SettingRow(Icons.ClipboardPaste, stringResource(R.string.import_clipboard), stringResource(R.string.menu_paste_hint), onClick = {
+                onDone(); pasteInto(context, model)
             })
         }
-        HorizontalDivider(color = Bridge.border)
-        SettingRow(Icons.Link2, stringResource(R.string.menu_enter), stringResource(R.string.menu_enter_hint), onClick = {
-            onDone()
-            onEnter()
-        })
-        HorizontalDivider(color = Bridge.border)
-        SettingRow(Icons.Sparkles, stringResource(R.string.menu_public), stringResource(R.string.menu_public_hint), onClick = {
-            onDone()
-            onPublic()
-        })
+        if (!tv) item {
+            HorizontalDivider(color = Bridge.border)
+            SettingRow(Icons.ScanLine, stringResource(R.string.import_qr), stringResource(R.string.menu_scan_hint), onClick = {
+                onDone(); onScan()
+            })
+        }
+        item {
+            HorizontalDivider(color = Bridge.border)
+            SettingRow(Icons.Link2, stringResource(R.string.menu_enter), stringResource(R.string.menu_enter_hint), onClick = {
+                onDone(); onEnter()
+            })
+            HorizontalDivider(color = Bridge.border)
+            SettingRow(Icons.Download, stringResource(R.string.import_local_file), stringResource(R.string.menu_file_hint), onClick = {
+                filePicker.launch(arrayOf("*/*"))
+            })
+        }
+        items(manualTypes, key = { it.first }) { (type, labelRes) ->
+            HorizontalDivider(color = Bridge.border)
+            SettingRow(Icons.Plus, if (labelRes != null) stringResource(labelRes) else manualTitle(type), null, onClick = {
+                onDone(); onManual(type, null)
+            })
+        }
+        item {
+            HorizontalDivider(color = Bridge.border)
+            SettingRow(Icons.Sparkles, stringResource(R.string.menu_public), stringResource(R.string.menu_public_hint), onClick = {
+                onDone(); onPublic()
+            })
+        }
     }
 }
 
@@ -885,6 +993,173 @@ fun PublicConfigsDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
             }
         },
         confirmButton = { PrimaryButton(stringResource(R.string.public_confirm), onConfirm) },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = Bridge.mutedForeground) } },
+    )
+}
+
+/** PattNG-style proxy chain builder: tap configs in order; exit is the last one. */
+@Composable
+private fun CreateChainDialog(model: AppModel, onDismiss: () -> Unit, onDone: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var members by remember { mutableStateOf<List<String>>(emptyList()) }
+    val candidates = model.servers.filter {
+        Profile.chainMembers(it.link) == null && model.parse(it).isSuccess &&
+            (query.isBlank() || it.name.lowercase().contains(query.trim().lowercase()))
+    }
+    val colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Bridge.brand, unfocusedBorderColor = Bridge.input, cursorColor = Bridge.brand)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Bridge.popover,
+        title = { Text(stringResource(R.string.chain_create_title), style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.menu_chain_hint), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.chain_name)) }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+                if (members.isNotEmpty()) {
+                    Text(
+                        members.mapIndexed { index, id ->
+                            "${index + 1}. " + (model.servers.firstOrNull { it.id == id }?.name ?: id)
+                        }.joinToString("\n"),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    TextButton(onClick = { members = members.dropLast(1) }) { Text(stringResource(R.string.remove), color = Bridge.destructive) }
+                }
+                OutlinedTextField(query, { query = it }, label = { Text(stringResource(R.string.search_configs)) }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                    candidates.take(80).forEach { server ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(ItemShape)
+                                .clickable(enabled = server.id !in members) { members = members + server.id }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(server.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(model.parse(server).getOrNull()?.kind.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground, maxLines = 1)
+                            }
+                            if (server.id in members) Icon(Icons.Check, null, Modifier.size(18.dp), tint = Bridge.brand)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            PrimaryButton(stringResource(R.string.chain_create), {
+                model.createChain(name, members)
+                onDone()
+            }, enabled = members.size >= 2)
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = Bridge.mutedForeground) } },
+    )
+}
+
+private fun queryParam(link: String, key: String): String {
+    val query = link.substringAfter('?', "").substringBefore('#')
+    return query.split('&').firstNotNullOfOrNull { part ->
+        if (part.substringBefore('=') == key) runCatching {
+            java.net.URLDecoder.decode(part.substringAfter('=', ""), "UTF-8")
+        }.getOrDefault(part.substringAfter('=', "")) else null
+    }.orEmpty()
+}
+
+private fun withQueryParam(link: String, key: String, value: String?): String {
+    val fragment = link.substringAfter('#', "")
+    val base = link.substringBefore('#')
+    val beforeQuery = base.substringBefore('?')
+    val params = base.substringAfter('?', "").split('&').filter { it.isNotEmpty() && it.substringBefore('=') != key }.toMutableList()
+    if (!value.isNullOrEmpty()) {
+        params.add(key + "=" + java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20"))
+    }
+    return beforeQuery + if (params.isEmpty()) "" else "?" + params.joinToString("&") +
+        if (fragment.isEmpty()) "" else "#$fragment"
+}
+
+private fun vmessField(link: String, key: String): String {
+    if (!link.lowercase().startsWith("vmess://")) return ""
+    return runCatching {
+        org.json.JSONObject(io.github.m4hdisa.bridge.Base64Text.decode(link.substringAfter("://"))).optString(key)
+    }.getOrDefault("")
+}
+
+private fun withVmessFields(link: String, fields: Map<String, String?>): String {
+    if (!link.lowercase().startsWith("vmess://")) return link
+    return runCatching {
+        val json = org.json.JSONObject(io.github.m4hdisa.bridge.Base64Text.decode(link.substringAfter("://")))
+        fields.forEach { (key, value) -> if (value.isNullOrEmpty()) json.remove(key) else json.put(key, value) }
+        "vmess://" + android.util.Base64.encodeToString(json.toString().toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+    }.getOrDefault(link)
+}
+
+/** Edit name/link, with PattNG advanced TLS fields for VLESS/Trojan/VMess. */
+@Composable
+private fun EditServerDialog(model: AppModel, server: Server, onDismiss: () -> Unit, onDone: () -> Unit) {
+    var name by remember { mutableStateOf(server.name) }
+    var link by remember { mutableStateOf(server.link) }
+    val scheme = server.link.substringBefore("://", "").lowercase()
+    val advanced = scheme in setOf("vless", "trojan", "vmess")
+    var cipherSuites by remember {
+        mutableStateOf(if (scheme == "vmess") vmessField(server.link, "cs") else queryParam(server.link, "cs"))
+    }
+    var curvePreferences by remember {
+        mutableStateOf(if (scheme == "vmess") vmessField(server.link, "cp") else queryParam(server.link, "cp"))
+    }
+    var sessionResumption by remember {
+        mutableStateOf((if (scheme == "vmess") vmessField(server.link, "esr") else queryParam(server.link, "esr")) == "1")
+    }
+    var unsafeFingerprint by remember {
+        mutableStateOf((if (scheme == "vmess") vmessField(server.link, "fp") else queryParam(server.link, "fp")).lowercase() == "unsafe")
+    }
+    val colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Bridge.brand, unfocusedBorderColor = Bridge.input, cursorColor = Bridge.brand)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Bridge.popover,
+        title = { Text(stringResource(R.string.server_edit), style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.server_name)) }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    link, { link = it }, label = { Text(stringResource(R.string.server_link)) },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = GeistMono),
+                    minLines = 3, maxLines = 6, colors = colors, modifier = Modifier.fillMaxWidth(),
+                )
+                if (advanced) {
+                    Text(stringResource(R.string.advanced_tls), style = MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(cipherSuites, { cipherSuites = it }, label = { Text(stringResource(R.string.cipher_suites)) }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(curvePreferences, { curvePreferences = it }, label = { Text(stringResource(R.string.curve_preferences)) }, singleLine = true, colors = colors, modifier = Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth().clickable { sessionResumption = !sessionResumption }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.session_resumption), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        BridgeSwitch(sessionResumption, { sessionResumption = it })
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { unsafeFingerprint = !unsafeFingerprint }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.unsafe_fingerprint), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        BridgeSwitch(unsafeFingerprint, { unsafeFingerprint = it })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            PrimaryButton(stringResource(R.string.save), {
+                var cleanLink = link.trim()
+                if (advanced) {
+                    cleanLink = if (scheme == "vmess") {
+                        withVmessFields(cleanLink, mapOf(
+                            "cs" to cipherSuites.trim().ifEmpty { null },
+                            "cp" to curvePreferences.trim().ifEmpty { null },
+                            "esr" to if (sessionResumption) "1" else null,
+                            "fp" to if (unsafeFingerprint) "unsafe" else vmessField(cleanLink, "fp").ifEmpty { null },
+                        ))
+                    } else {
+                        cleanLink = withQueryParam(cleanLink, "cs", cipherSuites.trim().ifEmpty { null })
+                        cleanLink = withQueryParam(cleanLink, "cp", curvePreferences.trim().ifEmpty { null })
+                        cleanLink = withQueryParam(cleanLink, "esr", if (sessionResumption) "1" else null)
+                        if (unsafeFingerprint) cleanLink = withQueryParam(cleanLink, "fp", "unsafe")
+                        cleanLink
+                    }
+                }
+                if (model.updateServer(server, name, cleanLink)) onDone()
+            }, enabled = link.isNotBlank())
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = Bridge.mutedForeground) } },
     )
 }

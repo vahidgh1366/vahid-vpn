@@ -69,7 +69,6 @@ data class Health(
 
 /** How often Bridge looks for an update by itself, and how long "Later" lasts. */
 private const val UPDATE_CHECK_EVERY = 6 * 60 * 60 * 1000L
-private const val UPDATE_ASK_AGAIN = 3 * 24 * 60 * 60 * 1000L
 
 /** The connection check: every second on screen, every 30 seconds off it, and how many misses in a row mean no answer. */
 const val HEALTH_EVERY_MS = 1_000L
@@ -126,6 +125,16 @@ class AppModel(context: Context) {
     var fakeIp by mutableStateOf(store.fakeIp)
         private set
     var detailedLog by mutableStateOf(store.detailedLog)
+        private set
+    var directDomains by mutableStateOf(store.directDomains)
+        private set
+    var proxyDomains by mutableStateOf(store.proxyDomains)
+        private set
+    var remoteDns by mutableStateOf(store.remoteDns)
+        private set
+    var core by mutableStateOf(store.core)
+        private set
+    var aetherBusy by mutableStateOf(false)
         private set
     var warpLocation by mutableStateOf(store.warpLocation)
         private set
@@ -392,6 +401,7 @@ class AppModel(context: Context) {
     private fun ui(block: () -> Unit) = main.post(block)
 
     private fun reload() {
+        parsed.clear()
         servers = store.servers
         subscriptions = store.subscriptions
         selected = store.selected
@@ -407,7 +417,7 @@ class AppModel(context: Context) {
     }
 
 
-    // ---------- private account (panel.vahidgheiby.cv) ----------
+    // ---------- private account (panel.example.com) ----------
 
     var accountUsername by mutableStateOf(store.accountUsername)
         private set
@@ -551,8 +561,6 @@ class AppModel(context: Context) {
 
     /** Looks on GitHub for a newer version. On its own it does so at most every few hours and only offers it; `asked` is the Settings button. */
     fun checkForUpdate(asked: Boolean = false) {
-        // Private edition: updates are on panel.vahidgheiby.cv/download.php (see openUpdate).
-        if (true) return
         if (checkingUpdate || update is UpdateState.Downloading) return
         val now = System.currentTimeMillis()
         if (!asked && now - store.lastUpdateCheck < UPDATE_CHECK_EVERY) return
@@ -569,7 +577,7 @@ class AppModel(context: Context) {
                         if (asked) say(R.string.update_latest)
                     } else if ((update as? UpdateState.Ready)?.info?.version != info.version) {
                         update = UpdateState.Available(info)
-                        val postponed = store.postponedUpdate == info.version && now - store.postponedAt < UPDATE_ASK_AGAIN
+                        val postponed = Updates.snoozed(store.postponedUpdate, store.postponedAt, info.version, now)
                         if (asked || !postponed) updateSheet = true
                     } else if (asked) {
                         updateSheet = true
@@ -579,14 +587,9 @@ class AppModel(context: Context) {
         }
     }
 
-    /** The Settings row: shows what's waiting, or looks for it. */
+    /** The Settings/About row: shows what's waiting, or checks GitHub now (a manual check ignores "Later"). */
     fun openUpdate() {
-        runCatching {
-            app.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(PanelAccount.DOWNLOAD_PAGE))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
+        if (update.info != null && update !is UpdateState.None) updateSheet = true else checkForUpdate(asked = true)
     }
 
     fun closeUpdateSheet() {
@@ -902,8 +905,12 @@ class AppModel(context: Context) {
             localError = R.string.no_servers
             return
         }
-        if (store.perApp && store.apps.isEmpty()) {
+        if (!store.core.proxyOnly && store.perApp && store.apps.isEmpty()) {
             localError = R.string.choose_apps
+            return
+        }
+        if (store.core.proxyOnly) {
+            start()
             return
         }
         val request = VpnService.prepare(app)
@@ -967,6 +974,64 @@ class AppModel(context: Context) {
     /** For PageShots only. */
     internal fun pretendTelegramInvite() {
         telegramInvite = true
+    }
+
+    /** The remote startup announcement on screen, when the panel has one for this phone. */
+    var remotePopup by mutableStateOf<Announcement?>(null)
+        private set
+
+    /**
+     * On startup: fetch the panel's public config, cache the last good answer, and show its
+     * announcement when targeting and frequency say so. Offline or invalid answers fall back
+     * to the cache; with no cache at all, the bundled channel invite shows once instead.
+     * A remote announcement always replaces the bundled invite.
+     */
+    fun fetchRemoteConfigOnStart() {
+        work.execute {
+            val fresh = runCatching {
+                Net.direct(PanelAccount.BASE + "/api/config", 8_000).takeIf { it.ok }?.body
+            }.getOrNull()?.takeIf { RemotePopup.parse(it) != null }
+            val cached = store.remoteConfigCache.takeIf { it.isNotEmpty() }
+            val config = (fresh ?: cached)?.let { RemotePopup.parse(it) }
+            ui {
+                if (fresh != null) {
+                    store.remoteConfigCache = fresh
+                    store.remoteConfigSeen = true
+                }
+                config?.channelUrl?.let {
+                    store.accountChannel = it
+                    accountChannel = it
+                }
+                val ann = config?.announcement
+                val now = System.currentTimeMillis()
+                if (ann != null && RemotePopup.targeted(ann, BuildConfig.VERSION_NAME, now) &&
+                    RemotePopup.shouldShow(ann, store.popupSeenKey, store.popupLastShownDay, now)
+                ) {
+                    showRemotePopupSoon(ann)
+                } else if (!store.remoteConfigSeen && fresh == null && cached == null) {
+                    // Never reached the panel: the bundled Bridge + own channel invite, once.
+                    offerTelegramSoon()
+                }
+            }
+        }
+    }
+
+    private fun showRemotePopupSoon(ann: Announcement) {
+        main.postDelayed(object : Runnable {
+            override fun run() {
+                // Never over the background question or an update offer.
+                if (backgroundPrompt || updateSheet) main.postDelayed(this, 5_000) else remotePopup = ann
+            }
+        }, 1_500)
+    }
+
+    /** Dismissing (or tapping a button) records the show, per the announcement's frequency. */
+    fun closeRemotePopup() {
+        remotePopup?.let {
+            store.popupSeenKey = it.seenKey
+            store.popupLastShownDay = RemotePopup.dayKey(System.currentTimeMillis())
+        }
+        remotePopup = null
     }
 
     /**
@@ -1107,7 +1172,26 @@ class AppModel(context: Context) {
 
     // ---------- servers ----------
 
-    fun parse(server: Server): Result<ParsedLink> = parsed.getOrPut(server.link) { runCatching { ShareLink.parse(server.link) } }
+    fun parse(server: Server): Result<ParsedLink> {
+        val members = Profile.groupMembers(server.link)
+        if (members != null) {
+            val names = members.map { id -> servers.firstOrNull { it.id == id }?.name ?: id }
+            fun valid(id: String, seen: Set<String>): Boolean {
+                if (id in seen) return false
+                val member = servers.firstOrNull { it.id == id } ?: return false
+                val nested = Profile.groupMembers(member.link) ?: return parse(member).isSuccess
+                return nested.size >= 2 && nested.all { valid(it, seen + id) }
+            }
+            val ok = members.size >= 2 && members.all { valid(it, setOf(server.id)) }
+            val kind = if (Profile.policyMembers(server.link) != null) "policy group" else "proxy chain"
+            return if (ok) {
+                Result.success(ParsedLink(server.name, names.joinToString(" › "), 0, kind, org.json.JSONObject()))
+            } else {
+                Result.failure(LinkException("$kind members are missing"))
+            }
+        }
+        return parsed.getOrPut(server.link) { runCatching { ShareLink.parse(server.link) } }
+    }
 
     fun select(id: String) {
         val before = store.selected
@@ -1301,7 +1385,8 @@ class AppModel(context: Context) {
     /** A subscription address, or text with share links in it (or a JSON config). */
     fun addText(text: String) {
         val trimmed = text.trim()
-        if (Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(trimmed)) {
+        val authority = trimmed.substringAfter("://", "").substringBefore('/').substringBefore('?').substringBefore('#')
+        if (Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(trimmed) && '@' !in authority) {
             addSubscription(trimmed)
             return
         }
@@ -1345,7 +1430,7 @@ class AppModel(context: Context) {
     /** Every subscription, or (when the app opens) those older than a day. The public list is found again too. */
     fun updateSubscriptions(onlyStale: Boolean, then: (() -> Unit)? = null) {
         val now = System.currentTimeMillis()
-        val due = store.subscriptions.filter { !onlyStale || now - it.updatedAt > DateUtils.DAY_IN_MILLIS }
+        val due = store.subscriptions.filter { !onlyStale || (it.autoUpdate && now - it.updatedAt > it.updateIntervalHours * 60L * 60L * 1000L) }
         if (due.isEmpty()) {
             if (!onlyStale && then == null) say(R.string.subs_updated)
             then?.invoke()
@@ -1429,7 +1514,7 @@ class AppModel(context: Context) {
                                 session != null && tag != null -> bestOf { Clash.delay(session.clash, tag) }
                                 p == null -> DELAY_FAILED
                                 // Hysteria2 and TUIC run over UDP, so a TCP connection says nothing about them.
-                                p.outbound.optString("type") in setOf("hysteria2", "tuic") -> null
+                                p.outbound.optString("type") in setOf("hysteria2", "tuic") || p.aether != null || p.port <= 0 -> null
                                 else -> bestOf { Net.tcpDelay(p.host, p.port) }
                             }
                             if (delay != null) results[s.id] = delay
@@ -1464,6 +1549,267 @@ class AppModel(context: Context) {
     fun removeSubscription(subscription: Subscription) {
         store.removeSubscription(subscription.id)
         reload()
+    }
+
+    /** PattNG-style proxy chain profile: members in order, exit is the last member. */
+    fun createChain(name: String, memberIds: List<String>) {
+        val members = memberIds.filter { id -> servers.any { it.id == id } }
+        if (members.size < 2 || members.distinct().size != members.size) {
+            say(R.string.chain_need_two)
+            return
+        }
+        val chainName = name.trim().ifEmpty {
+            members.mapNotNull { id -> servers.firstOrNull { it.id == id }?.name }.joinToString(" › ")
+        }
+        val encodedName = java.net.URLEncoder.encode(chainName, "UTF-8").replace("+", "%20")
+        store.addServer(Server(UUID.randomUUID().toString(), chainName, "proxychain://${members.joinToString(",")}#$encodedName"))
+        reload()
+        say(R.string.chain_created)
+    }
+
+    fun createPolicy(name: String, memberIds: List<String>, mode: String, testUrl: String, interval: String, tolerance: String) {
+        val members = memberIds.filter { id -> servers.any { it.id == id } }.distinct()
+        if (members.size < 2) {
+            say(R.string.chain_need_two)
+            return
+        }
+        val policyName = name.trim().ifEmpty { "Policy group" }
+        val link = PattngProfiles.encode("policy", mapOf(
+            "remarks" to policyName, "members" to members.joinToString(","), "mode" to mode,
+            "testUrl" to testUrl, "interval" to interval, "tolerance" to tolerance,
+        ))
+        store.addServer(Server(UUID.randomUUID().toString(), policyName, link))
+        reload()
+        say(R.string.policy_created)
+    }
+
+    /** Manual PattNG editor save. Returns false and shows the reason when invalid. */
+    fun saveManualProfile(type: String, fields: Map<String, String>, existing: Server? = null): Boolean {
+        val clean = fields.toMutableMap()
+        if (type == "aether" && clean["identity"].isNullOrEmpty()) {
+            clean["identity"] = UUID.randomUUID().toString()
+        }
+        val link = try {
+            PattngProfiles.encode(type, clean)
+        } catch (e: Exception) {
+            say(R.string.manual_bad, e.message ?: type)
+            return false
+        }
+        val name = clean["remarks"]?.trim()?.takeIf { it.isNotEmpty() } ?: ShareLink.nameOf(link)
+        val valid = if (Profile.groupMembers(link) != null) {
+            Profile.groupMembers(link).orEmpty().size >= 2
+        } else {
+            runCatching { ShareLink.parse(link) }.isSuccess
+        }
+        if (!valid) {
+            say(R.string.manual_bad, type)
+            return false
+        }
+        if (existing == null) {
+            store.addServer(Server(UUID.randomUUID().toString(), name, link))
+            say(R.string.manual_created, name)
+        } else {
+            store.servers = store.servers.map {
+                if (it.id == existing.id) it.copy(name = name, link = link, subscription = null, delay = null, exit = null) else it
+            }
+            say(R.string.server_saved)
+        }
+        parsed.clear()
+        reload()
+        noteReconnect()
+        return true
+    }
+
+    fun registerAetherKeys(fields: Map<String, String>, mode: String) {
+        if (aetherBusy) return
+        aetherBusy = true
+        val clean = fields.toMutableMap()
+        if (clean["identity"].isNullOrEmpty()) clean["identity"] = UUID.randomUUID().toString()
+        work.execute {
+            val result = runCatching {
+                val profile = AetherProfile(clean).also { it.validate() }
+                AetherRunner(app, File(app.filesDir, BridgeVpnService.WARP_LOG_FILE)).register(profile, mode)
+            }
+            ui {
+                aetherBusy = false
+                result.onSuccess { say(R.string.aether_keys_done) }
+                    .onFailure { say(R.string.aether_keys_failed, it.message ?: it.toString()) }
+            }
+        }
+    }
+
+    fun scanAether(fields: Map<String, String>) {
+        if (aetherBusy) return
+        aetherBusy = true
+        val clean = fields.toMutableMap()
+        if (clean["identity"].isNullOrEmpty()) clean["identity"] = UUID.randomUUID().toString()
+        work.execute {
+            val result = runCatching {
+                val profile = AetherProfile(clean).also { it.validate() }
+                AetherRunner(app, File(app.filesDir, BridgeVpnService.WARP_LOG_FILE)).scan(profile)
+            }
+            ui {
+                aetherBusy = false
+                result.onSuccess { say(R.string.aether_scan_done) }
+                    .onFailure { say(R.string.aether_scan_failed, it.message ?: it.toString()) }
+            }
+        }
+    }
+
+    fun duplicateServer(server: Server) {
+        val link = if (PattngProfiles.typeOf(server.link) == "aether") {
+            val fields = PattngProfiles.decode(server.link).second.toMutableMap()
+            fields["identity"] = UUID.randomUUID().toString()
+            fields["remarks"] = server.name + " (copy)"
+            PattngProfiles.encode("aether", fields)
+        } else server.link
+        store.addServer(server.copy(id = UUID.randomUUID().toString(), name = server.name + " (copy)", link = link, subscription = null, delay = null, exit = null))
+        reload()
+    }
+
+    /** Editing a subscription config detaches it to Manual so updates cannot overwrite the edit. */
+    fun updateServer(server: Server, name: String, link: String): Boolean {
+        val cleanName = name.trim().ifEmpty { server.name }
+        val cleanLink = link.trim()
+        val valid = if (Profile.groupMembers(cleanLink) != null) {
+            val members = Profile.groupMembers(cleanLink).orEmpty()
+            members.size >= 2 && members.all { id -> servers.any { it.id == id } }
+        } else {
+            runCatching { ShareLink.parse(cleanLink) }.isSuccess
+        }
+        if (!valid) {
+            say(R.string.server_bad_link, cleanLink.substringBefore("://"))
+            return false
+        }
+        store.servers = store.servers.map {
+            if (it.id == server.id) it.copy(name = cleanName, link = cleanLink, subscription = null, delay = null, exit = null) else it
+        }
+        reload()
+        say(R.string.server_saved)
+        noteReconnect()
+        return true
+    }
+
+    fun setSubscriptionAuto(subscription: Subscription, autoUpdate: Boolean, intervalHours: Int) {
+        store.updateSubscriptionSettings(subscription.id, autoUpdate, intervalHours)
+        reload()
+    }
+
+    fun updateSubscriptionDetails(subscription: Subscription, name: String, url: String, autoUpdate: Boolean, intervalHours: Int) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isEmpty()) return
+        store.subscriptions = store.subscriptions.map {
+            if (it.id == subscription.id) it.copy(
+                name = name.trim().ifEmpty { it.name }, url = cleanUrl,
+                autoUpdate = autoUpdate, updateIntervalHours = intervalHours.coerceIn(1, 168),
+            ) else it
+        }
+        reload()
+        say(R.string.server_saved)
+    }
+
+    fun saveCore(value: CoreSettings) {
+        if (value.finalMask.isNotBlank() && runCatching { org.json.JSONObject(value.finalMask) }.isFailure) {
+            say(R.string.manual_bad, "finalmask JSON")
+            return
+        }
+        store.core = value.copy(
+            localProxyPort = value.localProxyPort.coerceIn(0, 65535),
+            muxConcurrency = value.muxConcurrency.coerceIn(1, 1024),
+            xudpConcurrency = value.xudpConcurrency.coerceIn(1, 1024),
+            mtu = value.mtu.coerceIn(576, 9000),
+            logLevel = value.logLevel.takeIf { it in setOf("trace", "debug", "info", "warn", "error", "fatal", "panic") } ?: "info",
+            dnsStrategy = value.dnsStrategy.takeIf { it in setOf("prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only") } ?: "ipv4_only",
+        )
+        core = store.core
+        say(R.string.core_saved)
+        noteReconnect()
+    }
+
+    fun exportAllLinks(): String = store.servers.joinToString("\n") { it.link }
+
+    fun webDavBackup(upload: Boolean) {
+        val settings = store.core
+        if (settings.webDavUrl.isBlank()) {
+            say(R.string.webdav_need_url)
+            return
+        }
+        work.execute {
+            val result = runCatching {
+                if (upload) WebDav.put(settings.webDavUrl, settings.webDavUser, settings.webDavPassword, backupText())
+                else WebDav.get(settings.webDavUrl, settings.webDavUser, settings.webDavPassword)
+            }
+            ui {
+                result.onSuccess { text ->
+                    if (upload) say(R.string.webdav_uploaded)
+                    else if (restoreBackup(text)) say(R.string.webdav_restored) else say(R.string.backup_bad)
+                }.onFailure { say(R.string.webdav_failed, it.message ?: it.toString()) }
+            }
+        }
+    }
+
+    fun updateGeoAssets() {
+        work.execute {
+            val result = runCatching { GeoAssets.update(app) }
+            ui {
+                result.onSuccess { say(R.string.geo_updated) }
+                    .onFailure { say(R.string.geo_failed, it.message ?: it.toString()) }
+                noteReconnect()
+            }
+        }
+    }
+
+    fun importRuleSet(name: String, bytes: ByteArray) {
+        work.execute {
+            val result = runCatching { GeoAssets.importRuleSet(app, name, bytes) }
+            ui {
+                result.onSuccess { saved ->
+                    val next = store.core.copy(ruleSets = (store.core.ruleSets + saved).distinct())
+                    store.core = next
+                    core = next
+                    say(R.string.ruleset_imported, saved)
+                    noteReconnect()
+                }.onFailure { say(R.string.geo_failed, it.message ?: it.toString()) }
+            }
+        }
+    }
+
+    fun saveRouting(direct: String, proxy: String, dns: String) {
+        fun domains(text: String) = text.lines().map { it.trim().lowercase().removePrefix(".") }
+            .filter { it.matches(Regex("[a-z0-9.-]+\\.[a-z]{2,}")) }.distinct()
+        store.directDomains = domains(direct)
+        store.proxyDomains = domains(proxy)
+        store.remoteDns = dns.trim().takeIf { it.matches(Regex("[0-9.]+")) } ?: "1.1.1.1"
+        directDomains = store.directDomains
+        proxyDomains = store.proxyDomains
+        remoteDns = store.remoteDns
+        say(R.string.routing_saved)
+        noteReconnect()
+    }
+
+    fun backupText(): String = Backup.export(store)
+
+    fun restoreBackup(text: String): Boolean {
+        if (!Backup.restore(store, text)) {
+            say(R.string.backup_bad)
+            return false
+        }
+        reload()
+        perApp = store.perApp
+        chosenApps = store.apps
+        bypassIran = store.bypassIran
+        fakeIp = store.fakeIp
+        detailedLog = store.detailedLog
+        directDomains = store.directDomains
+        proxyDomains = store.proxyDomains
+        remoteDns = store.remoteDns
+        foxChain = store.foxChain
+        chainDefault = store.chainDefault
+        core = store.core
+        parsed.clear()
+        say(R.string.backup_restored)
+        noteReconnect()
+        return true
     }
 
     // ---------- apps ----------
@@ -1540,9 +1886,16 @@ class AppModel(context: Context) {
 
     private fun foxProblem(e: Throwable): String = (e as? FoxException)?.let { app.getString(it.res) } ?: e.message ?: e.toString()
 
+    @Volatile private var foxLoading = false
+    @Volatile private var foxFailedAt = 0L
+
     /** Asks the core for the accounts and locations; starts it the first time. */
-    fun loadFox() {
-        if (!foxAvailable || foxPretend) return
+    fun loadFox(force: Boolean = false) {
+        if (!foxAvailable || foxPretend || foxLoading) return
+        // Several screens ask at once when the box opens. One attempt at a time, and a
+        // short pause after a failure, prevents a dashboard-port retry storm in Logs.
+        if (!force && foxError != null && System.currentTimeMillis() - foxFailedAt < 10_000) return
+        foxLoading = true
         work.execute {
             runCatching { foxCore().accounts() to foxCore().locations() }
                 .onSuccess { (accounts, locations) ->
@@ -1554,7 +1907,11 @@ class AppModel(context: Context) {
                         foxError = null
                     }
                 }
-                .onFailure { e -> ui { foxError = foxProblem(e) } }
+                .onFailure { e ->
+                    foxFailedAt = System.currentTimeMillis()
+                    ui { foxError = foxProblem(e) }
+                }
+            foxLoading = false
         }
     }
 
@@ -1582,14 +1939,14 @@ class AppModel(context: Context) {
     fun activateFoxAccount(id: String) {
         work.execute {
             runCatching { foxCore().activateAccount(id) }.onFailure { e -> ui { foxError = foxProblem(e) } }
-            loadFox()
+            loadFox(force = true)
         }
     }
 
     fun removeFoxAccount(id: String) {
         work.execute {
             runCatching { foxCore().removeAccount(id) }.onFailure { e -> ui { foxError = foxProblem(e) } }
-            loadFox()
+            loadFox(force = true)
         }
     }
 

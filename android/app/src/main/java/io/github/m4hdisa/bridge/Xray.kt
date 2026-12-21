@@ -14,7 +14,7 @@ import java.net.URLDecoder
  */
 object Xray {
     /** The proxy chain's first hop inside Xray: Firefox VPN (Arman) on its local SOCKS port. */
-    const val CHAIN_TAG = "arman-chain"
+    const val CHAIN_TAG = "vahid-chain"
 
     class XrayLinkException(message: String) : Exception(message)
 
@@ -50,6 +50,9 @@ object Xray {
         authority: String?,
         headerType: String?,
         seed: String?,
+        cipherSuites: String? = null,
+        curvePreferences: String? = null,
+        sessionResumption: Boolean = false,
     ): JSONObject {
         val stream = JSONObject()
         when (val t = (type ?: "raw").lowercase()) {
@@ -83,6 +86,14 @@ object Xray {
                     JSONObject().putIf("serviceName", serviceName ?: path).putIf("authority", authority).also { if (mode == "multi") it.put("multiMode", true) },
                 )
             }
+            "http", "h2" -> {
+                stream.put("method", "http")
+                stream.put("httpSettings", JSONObject().putIf("host", list(host)).put("path", path ?: "/"))
+            }
+            "masque" -> {
+                stream.put("method", "masque")
+                stream.put("masqueSettings", JSONObject().putIf("host", host).putIf("path", path))
+            }
             "kcp", "mkcp" -> {
                 stream.put("method", "mkcp")
                 stream.put("kcpSettings", JSONObject().putIf("seed", seed))
@@ -98,7 +109,13 @@ object Xray {
                         .putIf("serverName", sni ?: host)
                         .put("fingerprint", fp ?: "chrome")
                         .putIf("alpn", list(alpn))
-                        .also { if (insecure) it.put("allowInsecure", true) },
+                        // PattNG advanced TLS: cs/cp/esr in share links.
+                        .putIf("cipherSuites", cipherSuites)
+                        .putIf("curvePreferences", list(curvePreferences))
+                        .also {
+                            if (insecure) it.put("allowInsecure", true)
+                            if (sessionResumption) it.put("enableSessionResumption", true)
+                        },
                 )
             }
             "reality" -> {
@@ -118,6 +135,29 @@ object Xray {
             }
         }
         return stream
+    }
+
+    fun finalMask(raw: String?, fragmentPackets: String? = null, fragmentLength: String? = null, fragmentDelay: String? = null): JSONObject? {
+        raw?.takeIf { it.isNotEmpty() }?.let { return JSONObject(it) }
+        if (fragmentPackets.isNullOrEmpty() && fragmentLength.isNullOrEmpty() && fragmentDelay.isNullOrEmpty()) return null
+        val settings = JSONObject()
+            .put("packets", fragmentPackets?.takeIf { it.isNotEmpty() } ?: "tlshello")
+            .put("length", fragmentLength?.takeIf { it.isNotEmpty() } ?: "100-200")
+            .put("delay", fragmentDelay?.takeIf { it.isNotEmpty() } ?: "10-20")
+        return JSONObject().put("tcp", JSONArray().put(JSONObject().put("type", "fragment").put("settings", settings)))
+    }
+
+    fun mux(enabled: Boolean, concurrency: String? = null, xudpConcurrency: String? = null, xudpProxyUDP443: String? = null): JSONObject? {
+        if (!enabled) return null
+        return JSONObject().put("enabled", true)
+            .put("concurrency", concurrency?.toIntOrNull() ?: 8)
+            .put("xudpConcurrency", xudpConcurrency?.toIntOrNull() ?: 16)
+            .putIf("xudpProxyUDP443", xudpProxyUDP443)
+    }
+
+    private fun JSONObject.withMux(p: Params): JSONObject {
+        mux(truthy(p.of("mux")), p.of("muxConcurrency"), p.of("xudpConcurrency"), p.of("xudpProxyUDP443"))?.let { put("mux", it) }
+        return this
     }
 
     private fun streamFromParams(p: Params, defaultSecurity: String? = null): JSONObject {
@@ -140,19 +180,21 @@ object Xray {
             authority = p.of("authority"),
             headerType = p.of("headerType"),
             seed = p.of("seed"),
+            cipherSuites = p.of("cs"),
+            curvePreferences = p.of("cp"),
+            sessionResumption = p.of("esr") == "1",
         )
-        // Xray's own share links carry finalmask (fragmenting, for example) as JSON in "fm".
-        p.of("fm")?.let { text ->
-            try {
-                stream.put("finalmask", JSONObject(text))
-            } catch (_: JSONException) {
-                // A malformed "fm" is left out; the basic settings still work.
-            }
+        // Xray's own share links carry finalmask as JSON in "fm"; manual fragment fields build one.
+        try {
+            finalMask(p.of("fm"), p.of("fragmentPackets"), p.of("fragmentLength"), p.of("fragmentDelay"))
+                ?.let { stream.put("finalmask", it) }
+        } catch (_: JSONException) {
+            throw XrayLinkException("finalmask is not valid JSON")
         }
         return stream
     }
 
-    private class UrlParts(val user: String, val host: String, val port: Int, val params: Params)
+    private class UrlParts(val user: String, val pass: String, val host: String, val port: Int, val params: Params)
 
     private fun urlParts(link: String): UrlParts {
         val rest = link.substringAfter("://").substringBefore('#')
@@ -172,7 +214,7 @@ object Xray {
         val port = if (portText.isEmpty()) 443 else portText.toIntOrNull()?.takeIf { it in 1..65535 } ?: throw XrayLinkException("The link has an invalid port")
         if (host.isEmpty()) throw XrayLinkException("The link is missing the server address")
         val params = query.split('&').filter { it.isNotEmpty() }.associate { decode(it.substringBefore('='), true) to decode(it.substringAfter('=', ""), true) }
-        return UrlParts(decode(userInfo.substringBefore(':'), false), host.lowercase(), port, Params { params[it] })
+        return UrlParts(decode(userInfo.substringBefore(':'), false), decode(userInfo.substringAfter(':', ""), false), host.lowercase(), port, Params { params[it] })
     }
 
     private fun decode(text: String, plusIsSpace: Boolean): String = try {
@@ -196,7 +238,7 @@ object Xray {
                             .put("encryption", u.params.of("encryption") ?: "none")
                             .putIf("flow", u.params.of("flow")),
                     )
-                    .put("streamSettings", streamFromParams(u.params))
+                    .put("streamSettings", streamFromParams(u.params)).withMux(u.params)
             }
             "trojan" -> {
                 val u = urlParts(text)
@@ -204,7 +246,7 @@ object Xray {
                 JSONObject()
                     .put("protocol", "trojan")
                     .put("settings", JSONObject().put("address", u.host).put("port", u.port).put("password", u.user))
-                    .put("streamSettings", streamFromParams(u.params, defaultSecurity = "tls"))
+                    .put("streamSettings", streamFromParams(u.params, defaultSecurity = "tls")).withMux(u.params)
             }
             "vmess" -> {
                 val j = try {
@@ -228,8 +270,97 @@ object Xray {
                             insecure = false, pbk = null, sid = null, spx = null, pqv = null,
                             host = s("host"), path = s("path"), mode = s("mode"), extra = null,
                             serviceName = s("path"), authority = null, headerType = s("type"), seed = null,
-                        ),
-                    )
+                            cipherSuites = s("cs"), curvePreferences = s("cp"), sessionResumption = s("esr") == "1",
+                        ).also { stream ->
+                            finalMask(s("fm"), s("fragmentPackets"), s("fragmentLength"), s("fragmentDelay"))
+                                ?.let { stream.put("finalmask", it) }
+                        },
+                    ).also { outbound ->
+                        mux(s("mux") == "1", s("muxConcurrency"), s("xudpConcurrency"))?.let { outbound.put("mux", it) }
+                    }
+            }
+
+            "ss" -> {
+                val u = urlParts(text)
+                val decoded = runCatching { Base64Text.decode(u.user) }.getOrDefault(u.user)
+                val method = decoded.substringBefore(':')
+                val password = decoded.substringAfter(':', "")
+                if (method.isEmpty() || password.isEmpty()) throw XrayLinkException("The Shadowsocks link is missing method or password")
+                JSONObject().put("protocol", "shadowsocks")
+                    .put("settings", JSONObject().put("address", u.host).put("port", u.port).put("method", method).put("password", password))
+                    .put("streamSettings", streamFromParams(u.params, defaultSecurity = "none")).withMux(u.params)
+            }
+            "socks", "socks4", "socks5" -> {
+                val u = urlParts(text)
+                var user = u.user
+                var pass = u.pass
+                if (pass.isEmpty() && user.isNotEmpty()) {
+                    runCatching { Base64Text.decode(user) }.getOrNull()?.takeIf { ':' in it }?.let {
+                        user = it.substringBefore(':'); pass = it.substringAfter(':')
+                    }
+                }
+                JSONObject().put("protocol", "socks")
+                    .put("settings", JSONObject().put("address", u.host).put("port", u.port)
+                        .putIf("user", user).putIf("pass", pass))
+                    .put("streamSettings", streamFromParams(u.params, defaultSecurity = "none")).withMux(u.params)
+            }
+            "http", "https" -> {
+                val u = urlParts(text)
+                val settings = JSONObject().put("address", u.host).put("port", u.port)
+                    .putIf("user", u.user).putIf("pass", u.pass)
+                u.params.of("headers")?.let { raw ->
+                    runCatching { settings.put("headers", JSONObject(raw)) }
+                        .onFailure { throw XrayLinkException("HTTP headers must be a JSON object") }
+                }
+                JSONObject().put("protocol", "http").put("settings", settings)
+                    .put("streamSettings", streamFromParams(u.params, defaultSecurity = if (scheme == "https") "tls" else "none"))
+                    .withMux(u.params)
+            }
+            "wireguard" -> {
+                val u = urlParts(text)
+                val publicKey = u.params.of("publickey") ?: u.params.of("publicKey")
+                    ?: throw XrayLinkException("The WireGuard link is missing publickey")
+                val peer = JSONObject().put("endpoint", "${u.host}:${u.port}").put("publicKey", publicKey)
+                    .put("allowedIPs", list(u.params.of("allowedips") ?: u.params.of("allowed_ips")) ?: JSONArray().put("0.0.0.0/0").put("::/0"))
+                (u.params.of("presharedkey") ?: u.params.of("preSharedKey"))?.let { peer.put("preSharedKey", it) }
+                u.params.of("persistentkeepalive")?.toIntOrNull()?.let { peer.put("keepAlive", it) }
+                val settings = JSONObject().put("secretKey", u.user)
+                    .put("address", list(u.params.of("address")) ?: JSONArray().put("172.16.0.2/32"))
+                    .put("peers", JSONArray().put(peer))
+                u.params.of("mtu")?.toIntOrNull()?.let { settings.put("mtu", it) }
+                list(u.params.of("reserved"))?.let { values ->
+                    val reserved = JSONArray()
+                    for (i in 0 until values.length()) values.optString(i).toIntOrNull()?.let { reserved.put(it) }
+                    if (reserved.length() > 0) settings.put("reserved", reserved)
+                }
+                JSONObject().put("protocol", "wireguard").put("settings", settings)
+                    .put("streamSettings", streamFromParams(u.params, defaultSecurity = "none")).withMux(u.params)
+            }
+            "masque" -> {
+                val u = urlParts(text)
+                val settings = JSONObject().put("address", u.host).put("port", u.port)
+                list(u.params.of("dns"))?.let { settings.put("remoteDNS", it) }
+                u.params.of("username")?.let { settings.put("user", it) }
+                u.params.of("password")?.let { settings.put("pass", it) }
+                val stream = streamFromParams(u.params, defaultSecurity = "tls")
+                stream.put("method", "masque")
+                val masque = JSONObject().putIf("host", u.params.of("host")).putIf("path", u.params.of("path"))
+                u.params.of("headers")?.let { raw ->
+                    runCatching { masque.put("headers", JSONObject(raw)) }
+                        .onFailure { throw XrayLinkException("MASQUE headers must be a JSON object") }
+                }
+                val privateKey = u.user
+                val publicKey = u.params.of("publickey") ?: u.params.of("publicKey")
+                if (privateKey.isNotEmpty() || !publicKey.isNullOrEmpty()) {
+                    if (privateKey.isEmpty() || publicKey.isNullOrEmpty()) {
+                        throw XrayLinkException("WARP MASQUE needs both private and public keys")
+                    }
+                    masque.put("warp", JSONObject().put("privateKey", privateKey).put("publicKey", publicKey)
+                        .put("address", list(u.params.of("address")) ?: JSONArray().put("172.16.0.2/32").put("2606:4700:110::2/128")))
+                }
+                stream.put("masqueSettings", masque)
+                JSONObject().put("protocol", "masque").put("settings", settings)
+                    .put("streamSettings", stream).withMux(u.params)
             }
             else -> throw XrayLinkException("$scheme:// links are not handled by the Xray core in Bridge")
         }
@@ -238,7 +369,12 @@ object Xray {
     /** The VPN server an Xray outbound connects to. */
     fun server(o: JSONObject): Pair<String, Int> {
         val s = o.optJSONObject("settings") ?: JSONObject()
-        return s.optString("address") to s.optInt("port")
+        val address = s.optString("address")
+        if (address.isNotEmpty()) return address to s.optInt("port")
+        val endpoint = s.optJSONArray("peers")?.optJSONObject(0)?.optString("endpoint").orEmpty()
+        val host = endpoint.substringBeforeLast(':').trim('[', ']')
+        val port = endpoint.substringAfterLast(':', "").toIntOrNull() ?: 0
+        return host to port
     }
 
     /** Dials the resolved IP and keeps the server's name for TLS and the HTTP Host. */
@@ -279,14 +415,14 @@ object Xray {
     }
 
     /** One server for the Xray process: the local SOCKS port sing-box reaches it on, and its relay port if it needs one. */
-    class Entry(val port: Int, val outbound: JSONObject, val relayPort: Int? = null)
+    class Entry(val port: Int, val outbound: JSONObject, val relayPort: Int? = null, val dialerPort: Int? = null, val aetherPort: Int? = null, val exitFinalMask: String? = null, val exitDialMode: String? = null)
 
     /**
      * One local SOCKS port per server, with a password so other apps on the phone can't use it;
      * each port is routed to its own outbound. Xray's own connections leave outside the VPN,
      * because Bridge itself is left out of it.
      */
-    fun config(entries: List<Entry>, user: String, secret: String, logLevel: String = "warning", chainPort: Int? = null): JSONObject {
+    fun config(entries: List<Entry>, user: String, secret: String, logLevel: String = "warning", chainPort: Int? = null, dialerAuth: LocalAccess? = null): JSONObject {
         val inbounds = JSONArray()
         val outbounds = JSONArray()
         val rules = JSONArray()
@@ -298,11 +434,23 @@ object Xray {
                     .put("settings", JSONObject().put("address", "127.0.0.1").put("port", chainPort)),
             )
         }
-        fun chained(o: JSONObject): JSONObject {
-            if (chainPort == null) return o
+        fun chained(o: JSONObject, entryIndex: Int = -1, dialerPort: Int? = null): JSONObject {
+            // A proxy-chain step dials through the previous member (a sing-box SOCKS inbound);
+            // that takes precedence over the free-way chain for this entry.
+            val tag = when {
+                dialerPort != null -> {
+                    val dialerTag = "dialer-$entryIndex"
+                    val settings = JSONObject().put("address", "127.0.0.1").put("port", dialerPort)
+                    dialerAuth?.let { settings.put("user", it.user).put("pass", it.secret) }
+                    outbounds.put(JSONObject().put("tag", dialerTag).put("protocol", "socks").put("settings", settings))
+                    dialerTag
+                }
+                chainPort != null -> CHAIN_TAG
+                else -> return o
+            }
             val stream = o.optJSONObject("streamSettings") ?: JSONObject().also { o.put("streamSettings", it) }
             val sockopt = stream.optJSONObject("sockopt") ?: JSONObject().also { stream.put("sockopt", it) }
-            sockopt.put("dialerProxy", CHAIN_TAG)
+            sockopt.put("dialerProxy", tag)
             return o
         }
         entries.forEachIndexed { i, e ->
@@ -316,8 +464,20 @@ object Xray {
             )
             rules.put(JSONObject().put("inboundTag", JSONArray().put("in-$i")).put("outboundTag", "out-$i"))
             val o = JSONObject(e.outbound.toString())
+            if (e.aetherPort != null) {
+                val aetherTag = "aether-exit-$i"
+                outbounds.put(JSONObject().put("tag", aetherTag).put("protocol", "socks")
+                    .put("settings", JSONObject().put("address", "127.0.0.1").put("port", e.aetherPort)))
+                val stream = JSONObject()
+                finalMask(e.exitFinalMask)?.let { stream.put("finalmask", it) }
+                val sockopt = JSONObject().put("dialerProxy", aetherTag)
+                e.exitDialMode?.takeIf { it.isNotEmpty() && it != "default" }?.let { sockopt.put("domainStrategy", it) }
+                stream.put("sockopt", sockopt)
+                outbounds.put(JSONObject().put("tag", "out-$i").put("protocol", "freedom").put("streamSettings", stream))
+                return@forEachIndexed
+            }
             if (e.relayPort == null) {
-                outbounds.put(chained(o).put("tag", "out-$i"))
+                outbounds.put(chained(o, i, e.dialerPort).put("tag", "out-$i"))
                 return@forEachIndexed
             }
             val (host, port) = server(o)
@@ -332,7 +492,7 @@ object Xray {
                     .put("protocol", "dokodemo-door")
                     .put("settings", JSONObject().put("address", host).put("port", port).put("network", "tcp,udp")),
             )
-            outbounds.put(chained(JSONObject().put("tag", "relay-out-$i").put("protocol", "freedom")))
+            outbounds.put(chained(JSONObject().put("tag", "relay-out-$i").put("protocol", "freedom"), i, e.dialerPort))
             rules.put(JSONObject().put("inboundTag", JSONArray().put("relay-in-$i")).put("outboundTag", "relay-out-$i"))
         }
         // Xray writes its log to its output, which Bridge copies into the connection log.

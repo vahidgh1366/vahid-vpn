@@ -45,8 +45,8 @@ data class Server(
  * A subscription URL. `public` marks the free public configs, which Auto uses only when there is
  * nothing else. `usage` is the traffic and end date the panel reported, if it did.
  */
-data class Subscription(val id: String, val url: String, val name: String, val public: Boolean = false, val updatedAt: Long = 0, val usage: Usage? = null) {
-    fun toJson(): JSONObject = JSONObject().put("id", id).put("url", url).put("name", name).put("public", public).put("updatedAt", updatedAt).also { o ->
+data class Subscription(val id: String, val url: String, val name: String, val public: Boolean = false, val updatedAt: Long = 0, val usage: Usage? = null, val autoUpdate: Boolean = true, val updateIntervalHours: Int = 24) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("url", url).put("name", name).put("public", public).put("updatedAt", updatedAt).put("autoUpdate", autoUpdate).put("updateIntervalHours", updateIntervalHours).also { o ->
         usage?.let { o.put("used", it.used).put("total", it.total).put("expire", it.expire).put("remaining", it.remaining) }
     }
 
@@ -58,6 +58,8 @@ data class Subscription(val id: String, val url: String, val name: String, val p
             o.optBoolean("public"),
             o.optLong("updatedAt"),
             if (o.has("used") || o.has("total") || o.has("expire")) Usage(o.optLong("used"), o.optLong("total"), o.optLong("expire"), o.optLong("remaining")) else null,
+            o.optBoolean("autoUpdate", true),
+            o.optInt("updateIntervalHours", 24).coerceIn(1, 168),
         )
     }
 }
@@ -67,6 +69,38 @@ const val DELAY_FAILED = -1
 
 /** The choice that lets sing-box pick the fastest working server. */
 const val AUTO = "auto"
+
+/** PattNG/v2rayNG-style core settings, applied to the sing-box/Xray config that is built. */
+data class CoreSettings(
+    val proxyOnly: Boolean = false,
+    val localProxyPort: Int = 0,
+    val allowLan: Boolean = false,
+    val localProxyUser: String = "",
+    val localProxyPassword: String = "",
+    val sniffing: Boolean = true,
+    val bypassLan: Boolean = true,
+    val ipv6: Boolean = false,
+    val allowInsecure: Boolean = false,
+    val fingerprint: String = "",
+    val mux: Boolean = false,
+    val muxConcurrency: Int = 8,
+    val xudpConcurrency: Int = 16,
+    val fragment: Boolean = false,
+    val fragmentPackets: String = "tlshello",
+    val fragmentLength: String = "100-200",
+    val fragmentDelay: String = "10-20",
+    val finalMask: String = "",
+    val mtu: Int = 9000,
+    val logLevel: String = "info",
+    val testUrl: String = "https://www.gstatic.com/generate_204",
+    val directDns: String = "",
+    val dnsStrategy: String = "ipv4_only",
+    val customRules: List<String> = emptyList(),
+    val ruleSets: List<String> = emptyList(),
+    val webDavUrl: String = "",
+    val webDavUser: String = "",
+    val webDavPassword: String = "",
+)
 
 /** Everything the user set. Stays on the phone; apps may not back it up (allowBackup is off). */
 class Store(context: Context) {
@@ -113,6 +147,94 @@ class Store(context: Context) {
     var fakeIp: Boolean
         get() = prefs.getBoolean("fakeIp2", false)
         set(value) = prefs.edit().putBoolean("fakeIp2", value).apply()
+
+    /** PattNG-style custom routing: domain suffixes that always skip / always use the VPN. */
+    var directDomains: List<String>
+        get() = prefs.getString("directDomains", "")!!.lines().map { it.trim().lowercase().removePrefix(".") }.filter { it.isNotEmpty() }.distinct()
+        set(value) = prefs.edit().putString("directDomains", value.joinToString("\n")).apply()
+
+    var proxyDomains: List<String>
+        get() = prefs.getString("proxyDomains", "")!!.lines().map { it.trim().lowercase().removePrefix(".") }.filter { it.isNotEmpty() }.distinct()
+        set(value) = prefs.edit().putString("proxyDomains", value.joinToString("\n")).apply()
+
+    /** Remote DNS-over-HTTPS server IP used through the selected outbound. */
+    var remoteDns: String
+        get() = prefs.getString("remoteDns", "1.1.1.1") ?: "1.1.1.1"
+        set(value) = prefs.edit().putString("remoteDns", value.trim().ifEmpty { "1.1.1.1" }).apply()
+
+    var core: CoreSettings
+        get() = CoreSettings(
+            proxyOnly = prefs.getBoolean("core.proxyOnly", false),
+            localProxyPort = prefs.getInt("core.localProxyPort", 0),
+            allowLan = prefs.getBoolean("core.allowLan", false),
+            localProxyUser = prefs.getString("core.localProxyUser", "") ?: "",
+            localProxyPassword = prefs.getString("core.localProxyPassword", "") ?: "",
+            sniffing = prefs.getBoolean("core.sniffing", true),
+            bypassLan = prefs.getBoolean("core.bypassLan", true),
+            ipv6 = prefs.getBoolean("core.ipv6", false),
+            allowInsecure = prefs.getBoolean("core.allowInsecure", false),
+            fingerprint = prefs.getString("core.fingerprint", "") ?: "",
+            mux = prefs.getBoolean("core.mux", false),
+            muxConcurrency = prefs.getInt("core.muxConcurrency", 8),
+            xudpConcurrency = prefs.getInt("core.xudpConcurrency", 16),
+            fragment = prefs.getBoolean("core.fragment", false),
+            fragmentPackets = prefs.getString("core.fragmentPackets", "tlshello") ?: "tlshello",
+            fragmentLength = prefs.getString("core.fragmentLength", "100-200") ?: "100-200",
+            fragmentDelay = prefs.getString("core.fragmentDelay", "10-20") ?: "10-20",
+            finalMask = prefs.getString("core.finalMask", "") ?: "",
+            mtu = prefs.getInt("core.mtu", 9000),
+            logLevel = prefs.getString("core.logLevel", "info") ?: "info",
+            testUrl = prefs.getString("core.testUrl", "https://www.gstatic.com/generate_204") ?: "https://www.gstatic.com/generate_204",
+            directDns = prefs.getString("core.directDns", "") ?: "",
+            dnsStrategy = prefs.getString("core.dnsStrategy", "ipv4_only") ?: "ipv4_only",
+            customRules = (prefs.getString("core.customRules", "") ?: "").lines().map { it.trim() }.filter { it.isNotEmpty() },
+            ruleSets = (prefs.getString("core.ruleSets", "") ?: "").lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+            webDavUrl = prefs.getString("core.webDavUrl", "") ?: "",
+            webDavUser = prefs.getString("core.webDavUser", "") ?: "",
+            webDavPassword = prefs.getString("core.webDavPassword", "") ?: "",
+        )
+        set(value) {
+            prefs.edit()
+                .putBoolean("core.proxyOnly", value.proxyOnly)
+                .putInt("core.localProxyPort", value.localProxyPort.coerceIn(0, 65535))
+                .putBoolean("core.allowLan", value.allowLan)
+                .putString("core.localProxyUser", value.localProxyUser)
+                .putString("core.localProxyPassword", value.localProxyPassword)
+                .putBoolean("core.sniffing", value.sniffing)
+                .putBoolean("core.bypassLan", value.bypassLan)
+                .putBoolean("core.ipv6", value.ipv6)
+                .putBoolean("core.allowInsecure", value.allowInsecure)
+                .putString("core.fingerprint", value.fingerprint)
+                .putBoolean("core.mux", value.mux)
+                .putInt("core.muxConcurrency", value.muxConcurrency.coerceIn(-1, 1024))
+                .putInt("core.xudpConcurrency", value.xudpConcurrency.coerceIn(-1, 1024))
+                .putBoolean("core.fragment", value.fragment)
+                .putString("core.fragmentPackets", value.fragmentPackets)
+                .putString("core.fragmentLength", value.fragmentLength)
+                .putString("core.fragmentDelay", value.fragmentDelay)
+                .putString("core.finalMask", value.finalMask)
+                .putInt("core.mtu", value.mtu.coerceIn(576, 9000))
+                .putString("core.logLevel", value.logLevel)
+                .putString("core.testUrl", value.testUrl)
+                .putString("core.directDns", value.directDns)
+                .putString("core.dnsStrategy", value.dnsStrategy)
+                .putString("core.customRules", value.customRules.joinToString("\n"))
+                .putString("core.ruleSets", value.ruleSets.distinct().joinToString("\n"))
+                .putString("core.webDavUrl", value.webDavUrl)
+                .putString("core.webDavUser", value.webDavUser)
+                .putString("core.webDavPassword", value.webDavPassword)
+                .apply()
+        }
+
+    /** Round-robin Policy groups advance once per connection build. */
+    @Synchronized
+    fun nextPolicyIndex(policyId: String, size: Int): Int {
+        if (size <= 0) return 0
+        val key = "policy.roundRobin.$policyId"
+        val next = prefs.getInt(key, 0)
+        prefs.edit().putInt(key, next + 1).apply()
+        return Math.floorMod(next, size)
+    }
 
     /** Firefox VPN's country code, or empty for the one Mozilla recommends. */
     var foxLocation: String
@@ -175,6 +297,25 @@ class Store(context: Context) {
         get() = prefs.getBoolean("telegramAsked", false)
         set(value) = prefs.edit().putBoolean("telegramAsked", value).apply()
 
+    /** Last good public startup config from the panel, so the popup works offline too. */
+    var remoteConfigCache: String
+        get() = prefs.getString("remoteConfigCache", "") ?: ""
+        set(value) = prefs.edit().putString("remoteConfigCache", value).apply()
+
+    /** A remote config was fetched at least once; the bundled first-open invite then stays away. */
+    var remoteConfigSeen: Boolean
+        get() = prefs.getBoolean("remoteConfigSeen", false)
+        set(value) = prefs.edit().putBoolean("remoteConfigSeen", value).apply()
+
+    /** Which announcement (id@version) was last dismissed/shown, and on which local day. */
+    var popupSeenKey: String
+        get() = prefs.getString("popupSeenKey", "") ?: ""
+        set(value) = prefs.edit().putString("popupSeenKey", value).apply()
+
+    var popupLastShownDay: String
+        get() = prefs.getString("popupLastShownDay", "") ?: ""
+        set(value) = prefs.edit().putString("popupLastShownDay", value).apply()
+
     /** When GitHub last answered about updates, in milliseconds. */
     var lastUpdateCheck: Long
         get() = prefs.getLong("lastUpdateCheck", 0)
@@ -215,7 +356,7 @@ class Store(context: Context) {
         get() = prefs.getBoolean("includeSelf", false)
         set(value) = prefs.edit().putBoolean("includeSelf", value).apply()
 
-    /** Private edition: the panel account (panel.vahidgheiby.cv). The token is Keystore-encrypted. */
+    /** Private edition: the panel account (panel.example.com). The token is Keystore-encrypted. */
     var accountUsername: String
         get() = prefs.getString("accountUsername", "") ?: ""
         set(value) = prefs.edit().putString("accountUsername", value).apply()
@@ -260,6 +401,18 @@ class Store(context: Context) {
     fun replaceSubscription(subscription: Subscription, links: List<String>, names: (Int, String) -> String? = { _, _ -> null }) {
         servers = Servers.replace(servers, subscription.id, links, names)
         subscriptions = subscriptions.filter { it.id != subscription.id } + subscription
+    }
+
+    @Synchronized
+    fun addServer(server: Server) {
+        servers = servers + server
+    }
+
+    @Synchronized
+    fun updateSubscriptionSettings(id: String, autoUpdate: Boolean, updateIntervalHours: Int) {
+        subscriptions = subscriptions.map {
+            if (it.id == id) it.copy(autoUpdate = autoUpdate, updateIntervalHours = updateIntervalHours.coerceIn(1, 168)) else it
+        }
     }
 
     @Synchronized
@@ -331,7 +484,21 @@ class Store(context: Context) {
         prefs.edit().remove("warpChoice").remove("psiphonRegion").apply()
     }
 
+    /**
+     * The bundled default AETHER config (All/Hamrah) is added once, on fresh install and on
+     * upgrade, as an ordinary editable/deletable server. The flag is set on that first run
+     * whether it was added or an equivalent config already existed, so deleting it (or having
+     * added it by hand) never brings a duplicate back.
+     */
+    private fun seedDefaultAether() {
+        if (prefs.getBoolean(DefaultAether.SEEDED_KEY, false)) return
+        val seeded = DefaultAether.seed(servers, alreadySeeded = false)
+        if (seeded.size != servers.size) servers = seeded
+        prefs.edit().putBoolean(DefaultAether.SEEDED_KEY, true).apply()
+    }
+
     private fun migrate() {
+        seedDefaultAether()
         dropInfoConfigs()
         dropWarpConfigs()
         moveWarpChoice()
@@ -367,5 +534,54 @@ object Servers {
         val own = servers.filter { it.subscription !in publicSubscriptions }
         val pool = own.ifEmpty { servers }
         return pool.sortedBy { s -> s.delay?.takeIf { it > 0 } ?: Int.MAX_VALUE }.take(max)
+    }
+}
+
+/**
+ * The one bundled default config: a public AETHER endpoint (no account, subscription or
+ * credential). Pure logic, so unit tests can check seeding without Android.
+ */
+object DefaultAether {
+    const val LINK = "aether://[2606:4700:103::1]:443?protocol=masque&scan=balanced&ip=both&transport=h3&sni=www.chess.com#All%2FHamrah"
+    const val NAME = "All/Hamrah"
+    const val SEEDED_KEY = "seededDefaultAetherAllHamrah"
+
+    /** The server list after seeding: unchanged when already seeded or an equivalent config exists. */
+    fun seed(servers: List<Server>, alreadySeeded: Boolean): List<Server> {
+        if (alreadySeeded) return servers
+        if (servers.any { equivalent(it.link) }) return servers
+        return servers + Server.fromLink(LINK)
+    }
+
+    /**
+     * Same AETHER endpoint and settings, in either the external authority form or our own
+     * aether://profile form, whatever the name or identity. Editing the endpoint away from
+     * these values makes it a different config.
+     */
+    fun equivalent(link: String): Boolean {
+        if (PattngProfiles.typeOf(link) != "aether") return false
+        val f = runCatching { PattngProfiles.decode(link).second }.getOrNull() ?: return false
+        fun norm(value: String?) = value.orEmpty().trim().lowercase().removeSurrounding("[", "]")
+        val protocol = when (norm(f["protocol"])) {
+            "wireguard-over-masque" -> "wg-over-masque"
+            "" -> "masque"
+            else -> norm(f["protocol"])
+        }
+        val transport = when (norm(f["transport"])) {
+            "http3", "" -> "h3"
+            "http2" -> "h2"
+            "fragment" -> "h2-fragment"
+            else -> norm(f["transport"])
+        }
+        val ip = when (norm(f["ipVersion"].takeIf { !it.isNullOrEmpty() } ?: f["ip"])) {
+            "both", "dual", "auto", "" -> "both"
+            else -> norm(f["ipVersion"].takeIf { !it.isNullOrEmpty() } ?: f["ip"])
+        }
+        val scan = norm(f["scan"].takeIf { !it.isNullOrEmpty() } ?: f["scanMode"]).ifEmpty { "balanced" }
+        val sni = norm(f["sni"].takeIf { !it.isNullOrEmpty() } ?: f["masqueSni"])
+        return norm(f["address"]) == "2606:4700:103::1" &&
+            (f["port"]?.toIntOrNull() ?: 443) == 443 &&
+            protocol == "masque" && transport == "h3" && ip == "both" &&
+            scan == "balanced" && sni == "www.chess.com"
     }
 }

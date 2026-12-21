@@ -5,13 +5,14 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.URLDecoder
+import java.net.URLEncoder
 
 /**
  * A share link turned into an outbound for the core that runs it. For servers only Xray can run,
  * `xray` is the Xray outbound and `outbound` only says where the server is; at connect time
  * sing-box gets a SOCKS hop into the Xray process instead.
  */
-data class ParsedLink(val name: String, val host: String, val port: Int, val kind: String, val outbound: JSONObject, val xray: JSONObject? = null) {
+data class ParsedLink(val name: String, val host: String, val port: Int, val kind: String, val outbound: JSONObject, val xray: JSONObject? = null, val endpoint: Boolean = false, val aether: AetherProfile? = null) {
     val usesXray get() = xray != null
 }
 
@@ -21,7 +22,8 @@ open class LinkException(message: String) : Exception(message)
 private class XrayOnlyException(message: String) : LinkException(message)
 
 /**
- * Reads vless://, vmess://, trojan://, ss://, hysteria2:// and tuic:// links with the same rules
+ * Reads vless://, vmess://, trojan://, ss://, hysteria2://, tuic://, socks://, http(s):// and
+ * wireguard:// links with the same rules
  * as `parser.ts` in the Windows app: sing-box when it can, otherwise Xray (xhttp, VLESS
  * Encryption, TCP with an HTTP header, fragmenting).
  */
@@ -40,6 +42,12 @@ object ShareLink {
                 "ss" -> shadowsocks(text)
                 "hysteria2", "hy2" -> hysteria2(text)
                 "tuic" -> tuic(text)
+                "socks", "socks4", "socks5" -> socks(text, scheme)
+                "http", "https" -> httpProxy(text, scheme)
+                "wireguard" -> wireguard(text)
+                "masque" -> xrayLink(text, scheme, Xray.outbound(text))
+                "aether" -> aether(text)
+                "custom" -> custom(text)
                 "" -> throw LinkException("This is not a share link")
                 else -> throw LinkException("$scheme:// links are not supported")
             }
@@ -73,6 +81,9 @@ object ShareLink {
     fun extract(text: String): List<String> {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return emptyList()
+        if (trimmed.contains("[Interface]", ignoreCase = true) && trimmed.contains("[Peer]", ignoreCase = true)) {
+            return listOfNotNull(wireguardConfLink(trimmed))
+        }
         if (trimmed.startsWith("{") || trimmed.startsWith("[")) return ConfigFile.links(trimmed)
         var body = trimmed
         if ("://" !in trimmed && BASE64.matches(trimmed.filterNot { it.isWhitespace() })) {
@@ -87,7 +98,10 @@ object ShareLink {
 
     /** The name a link carries, even one that can't be used. */
     fun nameOf(link: String): String = try {
-        parse(link).name
+        val scheme = link.trim().substringBefore("://", "").lowercase()
+        if (scheme in setOf("policy", "proxychain", "aether", "custom")) {
+            decode(link.substringAfter('#', ""), plusIsSpace = false).ifEmpty { scheme.uppercase() }
+        } else parse(link).name
     } catch (_: Exception) {
         decode(link.substringAfter('#', ""), plusIsSpace = false).ifEmpty { link.substringAfter("@", link).substringBefore('?').take(40) }
     }
@@ -151,6 +165,22 @@ object ShareLink {
     private fun list(value: String?): List<String>? = value?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
 
     private fun kind(vararg parts: String?): String = parts.filter { !it.isNullOrEmpty() && it != "none" }.joinToString(" / ")
+
+    /** PattNG TLS options sing-box cannot express; Xray receives cs/cp/esr and fp=unsafe unchanged. */
+    private fun pattngTls(params: Map<String, String>, security: String?) {
+        val mode = (security ?: "").lowercase()
+        if (mode != "tls" && mode != "xtls") return
+        if (!params["cs"].isNullOrEmpty() || !params["cp"].isNullOrEmpty() || params["esr"] == "1" || params["fp"]?.lowercase() == "unsafe") {
+            throw XrayOnlyException("PattNG advanced TLS $XRAY_ONLY")
+        }
+    }
+
+    private fun xrayAdvanced(params: Map<String, String>) {
+        if (params["mux"] == "1" || !params["fm"].isNullOrEmpty() ||
+            !params["fragmentPackets"].isNullOrEmpty() || !params["fragmentLength"].isNullOrEmpty() ||
+            !params["fragmentDelay"].isNullOrEmpty()
+        ) throw XrayOnlyException("Mux/Fragment/finalmask $XRAY_ONLY")
+    }
 
     private fun tls(
         security: String?,
@@ -235,7 +265,8 @@ object ShareLink {
         // Xray's post-quantum VLESS Encryption is not in sing-box; connecting without it just times out.
         if (encryption != "none") throw XrayOnlyException("VLESS Encryption $XRAY_ONLY")
         // Xray's fragment and masking settings change how the connection looks; without them it may be blocked.
-        if (u.param("fm") != null) throw XrayOnlyException("This link's fragment setting $XRAY_ONLY")
+        xrayAdvanced(u.params)
+        pattngTls(u.params, u.param("security"))
         val outbound = JSONObject().put("type", "vless").put("server", u.host).put("server_port", u.port).put("uuid", u.user)
         u.param("flow")?.let { outbound.put("flow", it) }
         tls(u.param("security"), u.param("sni"), u.param("fp"), u.param("alpn"), u.param("allowInsecure").truthy() || u.param("insecure").truthy(), u.param("pbk"), u.param("sid"), u.param("host"))
@@ -256,6 +287,8 @@ object ShareLink {
         val server = s("add").lowercase()
         val port = s("port").ifEmpty { "443" }.toIntOrNull()?.takeIf { it in 1..65535 } ?: throw LinkException("The link has an invalid port")
         if (server.isEmpty() || s("id").isEmpty()) throw LinkException("The VMess link is missing the address or id")
+        pattngTls(mapOf("cs" to s("cs"), "cp" to s("cp"), "esr" to s("esr"), "fp" to s("fp")), s("tls"))
+        xrayAdvanced(mapOf("mux" to s("mux"), "fm" to s("fm"), "fragmentPackets" to s("fragmentPackets"), "fragmentLength" to s("fragmentLength"), "fragmentDelay" to s("fragmentDelay")))
         val outbound = JSONObject()
             .put("type", "vmess")
             .put("server", server)
@@ -274,6 +307,8 @@ object ShareLink {
         val outbound = JSONObject().put("type", "trojan").put("server", u.host).put("server_port", u.port).put("password", u.user)
         // Trojan is always TLS unless the link says otherwise.
         val security = u.param("security") ?: "tls"
+        xrayAdvanced(u.params)
+        pattngTls(u.params, security)
         tls(security, u.param("sni") ?: u.param("peer"), u.param("fp"), u.param("alpn"), u.param("allowInsecure").truthy() || u.param("insecure").truthy(), u.param("pbk"), u.param("sid"), u.host)
             ?.let { outbound.put("tls", it) }
         transport(u.param("type"), u.param("host"), u.param("path"), u.param("serviceName"), u.param("headerType"))?.let { outbound.put("transport", it) }
@@ -298,6 +333,7 @@ object ShareLink {
         if (match == null || method.isEmpty()) throw LinkException("The Shadowsocks link is malformed")
         val server = match.groupValues[1].lowercase()
         val port = match.groupValues[2].toInt().takeIf { it in 1..65535 } ?: throw LinkException("The link has an invalid port")
+        xrayAdvanced(query(queryText))
         val outbound = JSONObject().put("type", "shadowsocks").put("server", server).put("server_port", port).put("method", method).put("password", password)
         query(queryText)["plugin"]?.takeIf { it.isNotEmpty() }?.let { plugin ->
             val pluginName = plugin.substringBefore(';')
@@ -325,6 +361,8 @@ object ShareLink {
         outbound.put("tls", tls)
         u.param("obfs")?.takeIf { it != "none" }?.let { outbound.put("obfs", JSONObject().put("type", it).put("password", u.params["obfs-password"] ?: "")) }
         u.param("mport")?.let { ports -> outbound.put("server_ports", JSONArray(ports.split(',').map { it.trim().replace('-', ':') })) }
+        u.param("up")?.toIntOrNull()?.let { outbound.put("up_mbps", it) }
+        u.param("down")?.toIntOrNull()?.let { outbound.put("down_mbps", it) }
         return result(u.name, u.host, u.port, "hysteria2", outbound)
     }
 
@@ -341,6 +379,151 @@ object ShareLink {
         outbound.put("tls", tls)
         return result(u.name, u.host, u.port, "tuic", outbound)
     }
+    private fun socks(link: String, scheme: String): ParsedLink {
+        val u = parts(link)
+        xrayAdvanced(u.params)
+        var username = u.user
+        var password = u.pass
+        if (password.isEmpty() && username.isNotEmpty()) {
+            runCatching { Base64Text.decode(username) }.getOrNull()?.takeIf { ':' in it }?.let {
+                username = it.substringBefore(':')
+                password = it.substringAfter(':', "")
+            }
+        }
+        val outbound = JSONObject().put("type", "socks").put("server", u.host).put("server_port", u.port)
+            .put("version", if (scheme == "socks4") "4" else "5")
+        if (username.isNotEmpty()) outbound.put("username", username)
+        if (password.isNotEmpty()) outbound.put("password", password)
+        return result(u.name, u.host, u.port, if (scheme == "socks4") "socks4" else "socks5", outbound)
+    }
+
+    private fun httpProxy(link: String, scheme: String): ParsedLink {
+        val u = parts(link)
+        xrayAdvanced(u.params)
+        if (u.param("headers") != null) throw XrayOnlyException("HTTP headers $XRAY_ONLY")
+        val outbound = JSONObject().put("type", "http").put("server", u.host).put("server_port", u.port)
+        if (u.user.isNotEmpty()) outbound.put("username", u.user)
+        if (u.pass.isNotEmpty()) outbound.put("password", u.pass)
+        val security = (u.param("security") ?: if (scheme == "https") "tls" else "none").lowercase()
+        if (security == "tls" || security == "xtls") {
+            val tls = JSONObject().put("enabled", true).put("server_name", u.param("sni") ?: u.host)
+            if (u.param("allowInsecure").truthy() || u.param("insecure").truthy()) tls.put("insecure", true)
+            list(u.param("alpn"))?.let { tls.put("alpn", JSONArray(it)) }
+            outbound.put("tls", tls)
+        }
+        return result(u.name, u.host, u.port, if (outbound.has("tls")) "https proxy" else "http proxy", outbound)
+    }
+
+    private fun wireguard(link: String): ParsedLink {
+        val u = parts(link)
+        val privateKey = u.user
+        val publicKey = u.param("publickey") ?: u.param("publicKey") ?: throw LinkException("The WireGuard link is missing publickey")
+        if (privateKey.isEmpty()) throw LinkException("The WireGuard link is missing the private key")
+        val addresses = list(u.param("address")) ?: listOf("172.16.0.2/32")
+        val peer = JSONObject()
+            .put("address", u.host)
+            .put("port", u.port)
+            .put("public_key", publicKey)
+            .put("allowed_ips", JSONArray(list(u.param("allowedips") ?: u.param("allowed_ips")) ?: listOf("0.0.0.0/0", "::/0")))
+        (u.param("presharedkey") ?: u.param("preSharedKey"))?.let { peer.put("pre_shared_key", it) }
+        list(u.param("reserved"))?.mapNotNull { it.toIntOrNull() }?.takeIf { it.isNotEmpty() }?.let { peer.put("reserved", JSONArray(it)) }
+        (u.param("persistentkeepalive") ?: u.param("keepalive"))?.toIntOrNull()?.let { peer.put("persistent_keepalive_interval", it) }
+        val endpoint = JSONObject()
+            .put("type", "wireguard")
+            .put("address", JSONArray(addresses))
+            .put("private_key", privateKey)
+            .put("peers", JSONArray().put(peer))
+        u.param("mtu")?.toIntOrNull()?.let { endpoint.put("mtu", it) }
+        return ParsedLink(u.name.ifEmpty { "${u.host}:${u.port}" }, u.host, u.port, "wireguard", endpoint, endpoint = true)
+    }
+
+    private fun aether(link: String): ParsedLink {
+        val profile = try {
+            AetherProfile.fromLink(link)
+        } catch (e: Exception) {
+            throw LinkException(e.message ?: "Invalid AETHER profile")
+        }
+        val host = profile.address.ifEmpty { "scan" }
+        val outbound = JSONObject().put("type", "socks").put("server", "127.0.0.1").put("server_port", 0).put("version", "5")
+        return ParsedLink(profile.remarks, host, profile.port, "aether / ${profile.protocol}", outbound, aether = profile)
+    }
+
+    private fun custom(link: String): ParsedLink {
+        val raw = link.substringAfter("://").substringBefore('#')
+        val text = try { Base64Text.decode(raw) } catch (_: Exception) { throw LinkException("Custom outbound is not valid base64 JSON") }
+        val root = try { JSONObject(text) } catch (_: Exception) { throw LinkException("Custom outbound is not valid JSON") }
+        val name = decode(link.substringAfter('#', ""), plusIsSpace = false).ifEmpty { "Custom outbound" }
+        val outbound = extractCustomOutbound(root) ?: throw LinkException("Custom JSON has no usable outbound")
+        return when {
+            outbound.has("protocol") -> {
+                val (host, port) = Xray.server(outbound)
+                ParsedLink(name, host.ifEmpty { "custom" }, port, "custom / ${outbound.optString("protocol")}",
+                    JSONObject().put("type", "socks").put("server", host).put("server_port", port), xray = outbound)
+            }
+            outbound.has("type") -> {
+                val type = outbound.optString("type")
+                if (type in setOf("selector", "urltest", "direct", "block", "dns")) {
+                    throw LinkException("Custom outbound type $type cannot be a server profile")
+                }
+                val host = outbound.optString("server").ifEmpty {
+                    outbound.optJSONArray("peers")?.optJSONObject(0)?.optString("address").orEmpty()
+                }
+                val port = outbound.optInt("server_port").takeIf { it > 0 }
+                    ?: outbound.optJSONArray("peers")?.optJSONObject(0)?.optInt("port") ?: 0
+                ParsedLink(name, host.ifEmpty { "custom" }, port, "custom / $type", outbound,
+                    endpoint = type == "wireguard")
+            }
+            else -> throw LinkException("Custom outbound needs protocol (Xray) or type (sing-box)")
+        }
+    }
+
+    private fun extractCustomOutbound(root: JSONObject): JSONObject? {
+        if (root.has("protocol") || root.has("type")) return JSONObject(root.toString()).also { it.remove("tag") }
+        val outbounds = root.optJSONArray("outbounds") ?: return null
+        for (i in 0 until outbounds.length()) {
+            val o = outbounds.optJSONObject(i) ?: continue
+            val protocol = o.optString("protocol")
+            val type = o.optString("type")
+            if (protocol in setOf("freedom", "blackhole", "dns", "loopback")) continue
+            if (type in setOf("direct", "block", "dns", "selector", "urltest")) continue
+            if (protocol.isNotEmpty() || type.isNotEmpty()) return JSONObject(o.toString()).also { it.remove("tag") }
+        }
+        return null
+    }
+
+    /** A WireGuard .conf file as a wireguard:// link, so it can be stored like every other config. */
+    private fun wireguardConfLink(text: String): String? {
+        val sections = linkedMapOf<String, MutableMap<String, String>>()
+        var section = ""
+        for (raw in text.lines()) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#") || line.startsWith(";")) continue
+            if (line.startsWith("[") && line.endsWith("]")) {
+                section = line.trim('[', ']').lowercase()
+                sections.getOrPut(section) { linkedMapOf() }
+            } else if ('=' in line && section.isNotEmpty()) {
+                sections.getOrPut(section) { linkedMapOf() }[line.substringBefore('=').trim().lowercase()] =
+                    line.substringAfter('=').trim()
+            }
+        }
+        val iface = sections["interface"] ?: return null
+        val peer = sections["peer"] ?: return null
+        val privateKey = iface["privatekey"]?.takeIf { it.isNotEmpty() } ?: return null
+        val publicKey = peer["publickey"]?.takeIf { it.isNotEmpty() } ?: return null
+        val endpoint = peer["endpoint"]?.takeIf { it.isNotEmpty() } ?: return null
+        fun enc(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+        val query = linkedMapOf(
+            "publickey" to publicKey,
+            "address" to (iface["address"] ?: "172.16.0.2/32"),
+        )
+        peer["presharedkey"]?.let { query["presharedkey"] = it }
+        peer["allowedips"]?.let { query["allowedips"] = it }
+        peer["persistentkeepalive"]?.let { query["persistentkeepalive"] = it }
+        iface["mtu"]?.let { query["mtu"] = it }
+        iface["dns"]?.let { query["dns"] = it }
+        return "wireguard://${enc(privateKey)}@$endpoint?" + query.entries.joinToString("&") { "${it.key}=${enc(it.value)}" } + "#WireGuard"
+    }
+
 }
 
 /** Base64 in either alphabet, with or without padding; android.util.Base64 isn't there in unit tests. */

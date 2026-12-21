@@ -118,6 +118,18 @@ internal fun FoxBox(model: AppModel, onSignIn: () -> Unit) {
             }
         }
         model.foxError?.let { ErrorLine(it) }
+        if (accounts == null) {
+            // Login/create-account must remain reachable even when the core cannot start:
+            // hiding them behind a successful accounts call left the user with only an error.
+            SectionRow(stringResource(R.string.fox_accounts)) {
+                Pill(Icons.Zap, stringResource(R.string.update_retry), onClick = { model.loadFox(force = true) })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Pill(Icons.KeyRound, stringResource(R.string.fox_sign_in), onClick = onSignIn)
+                Pill(Icons.Plus, stringResource(R.string.fox_sign_up), onClick = { open(context, Fox.SIGNUP) })
+            }
+            Text(stringResource(R.string.fox_sign_up_note), style = MaterialTheme.typography.bodySmall, color = Bridge.mutedForeground)
+        }
         if (accounts != null) {
             SectionRow(stringResource(R.string.fox_accounts)) { Pill(Icons.Plus, stringResource(R.string.fox_add_account), onClick = onSignIn) }
             if (accounts.isEmpty()) {
@@ -352,7 +364,7 @@ fun FoxSignInSheet(model: AppModel, onClose: () -> Unit) {
     fun advance(f: Fox.SignIn) {
         when {
             f.step == "done" -> {
-                model.loadFox()
+                model.loadFox(force = true)
                 // Signed in: Firefox VPN is what the user came for.
                 model.selectFox()
                 android.widget.Toast.makeText(context, context.getString(R.string.fox_signed_in), android.widget.Toast.LENGTH_SHORT).show()

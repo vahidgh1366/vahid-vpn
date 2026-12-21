@@ -66,6 +66,8 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     private var server: CommandServer? = null
     private var monitor: NetworkMonitor? = null
     private var xray: XrayProcess? = null
+    private var aetherRunners: List<AetherRunner> = emptyList()
+    private var rawAetherPorts: Map<String, Int> = emptyMap()
 
     /** The free way in use, and Free WARP's runner when that is WARP on the phone's own line. */
     private var tunnels: Tunnels? = null
@@ -142,14 +144,19 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         try {
             val store = Store(this)
             val clash = LocalAccess(freePort(), "", secret())
-            val proxy = LocalAccess(freePort(), secret().take(12), secret())
+            val core = store.core
+            val proxy = if (core.localProxyPort > 0) {
+                LocalAccess(core.localProxyPort, core.localProxyUser, core.localProxyPassword)
+            } else {
+                LocalAccess(freePort(), secret().take(12), secret())
+            }
             val log = File(filesDir, LOG_FILE).apply { if (!again) delete() }
             if (!again) File(filesDir, XRAY_LOG_FILE).delete()
             val warpLog = File(filesDir, WARP_LOG_FILE).apply { if (!again) delete() }
             var input = Profile.input(store, Rules.install(this))
                 // With FakeIP the made-up answers are kept in one file across connections, since
                 // apps keep using them after a reconnect; otherwise each connection has a file of its own.
-                .copy(logPath = log.path, clash = clash, proxy = proxy, cachePath = if (store.fakeIp) File(filesDir, FAKEIP_CACHE).path else freshCacheFile().path)
+                .copy(logPath = log.path, clash = clash, proxy = proxy, proxyListen = if (core.allowLan) "0.0.0.0" else "127.0.0.1", cachePath = if (store.fakeIp) File(filesDir, FAKEIP_CACHE).path else freshCacheFile().path)
             // Proxy chain (combined mode): a free way opens first, then the personal
             // V2Ray/x-ui configs are dialed through it, so the exit address stays the personal
             // server's. The first hop is the way the user picked (VeePN, WARP, Firefox VPN...);
@@ -198,8 +205,21 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                     }
                     VpnState.progress(R.string.progress_starting)
                     val forXray = attemptInput.servers.filter { it.second.usesXray }
-                    if (store.detailedLog) attemptInput = attemptInput.copy(logLevel = "debug")
-                    if (forXray.isNotEmpty()) attemptInput = startXray(attemptInput, forXray, store.includeSelf, store.detailedLog)
+                    attemptInput = attemptInput.copy(logLevel = if (store.detailedLog) "debug" else store.core.logLevel.ifEmpty { "info" })
+                    // Chain dialer inbounds exist in sing-box; Xray/Aether dial through them.
+                    val chainAuth = LocalAccess(0, secret().take(12), secret())
+                    val chainDialerPorts = attemptInput.xrayChainPrevious.keys.associateWith { freePort() }
+                    val aetherPorts = attemptInput.aetherProfiles.keys.associateWith { freePort() }
+                    rawAetherPorts = aetherPorts
+                    attemptInput = attemptInput.copy(
+                        chainDialerPorts = chainDialerPorts,
+                        chainDialerAuth = chainAuth,
+                        aetherPorts = aetherPorts,
+                    )
+                    val aetherWrap = attemptInput.aetherProfiles.filterValues { it.needsExitWrap }
+                    if (forXray.isNotEmpty() || aetherWrap.isNotEmpty()) {
+                        attemptInput = startXray(attemptInput, forXray, store.includeSelf, store.detailedLog, chainDialerPorts, chainAuth, aetherPorts)
+                    }
                     var built = BoxConfig.build(attemptInput)
                     val monitor = NetworkMonitor(this).also { this.monitor = it }
                     monitor.start()
@@ -224,6 +244,10 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                         server.startOrReloadService(built.json, overrides())
                     }
                     if (stopping) return@synchronized
+                    if (attemptInput.aetherProfiles.isNotEmpty()) {
+                        startAetherProfiles(attemptInput, warpLog)
+                        if (stopping) return@synchronized
+                    }
                     // Chain is only connected when a real request leaves through the personal
                     // config: a first hop that opened but carries nothing to it (the dashboard
                     // showed connected with 0 bps) moves on to the next way by itself.
@@ -311,7 +335,15 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
      * network: Xray is a plain Linux program to Android and can't use the phone's DNS settings.
      * If Xray can't start, those servers are left out and the rest still connect.
      */
-    private fun startXray(input: BoxInput, servers: List<Pair<String, ParsedLink>>, bridgeOnVpn: Boolean, detailed: Boolean): BoxInput {
+    private fun startXray(
+        input: BoxInput,
+        servers: List<Pair<String, ParsedLink>>,
+        bridgeOnVpn: Boolean,
+        detailed: Boolean,
+        chainDialerPorts: Map<String, Int>,
+        auth: LocalAccess,
+        aetherPorts: Map<String, Int>,
+    ): BoxInput {
         val xray = XrayProcess(this).also { this.xray = it }
         val xrayLog = File(filesDir, XRAY_LOG_FILE)
         if (!xray.available) {
@@ -319,22 +351,58 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
             return input
         }
         val ips = resolveAll(servers.map { Xray.server(it.second.xray!!).first })
-        val auth = LocalAccess(0, secret().take(12), secret())
         val ports = LinkedHashMap<String, Int>()
         val entries = servers.map { (id, parsed) ->
             val outbound = parsed.xray!!
             val pinned = ips[Xray.server(outbound).first]?.let { Xray.withServerIp(outbound, it) } ?: outbound
             val port = freePort()
             ports[id] = port
-            Xray.Entry(port, pinned, if (Xray.needsRelay(pinned)) freePort() else null)
+            Xray.Entry(port, pinned, if (Xray.needsRelay(pinned)) freePort() else null, dialerPort = chainDialerPorts[id])
+        }.toMutableList()
+        // AETHER exit-node finalMask/dialMode: Xray freedom dials through the Aether SOCKS port.
+        val wrappedAetherPorts = LinkedHashMap(input.aetherPorts)
+        input.aetherProfiles.filterValues { it.needsExitWrap }.forEach { (id, profile) ->
+            val aetherPort = aetherPorts[id] ?: return@forEach
+            val wrapPort = freePort()
+            wrappedAetherPorts[id] = wrapPort
+            entries += Xray.Entry(
+                port = wrapPort,
+                outbound = org.json.JSONObject().put("protocol", "freedom"),
+                aetherPort = aetherPort,
+                exitFinalMask = profile.fields["exitFinalMask"]?.takeIf { it.isNotEmpty() },
+                exitDialMode = profile.fields["exitDialMode"]?.takeIf { it.isNotEmpty() },
+            )
         }
         return try {
-            xray.start(Xray.config(entries, auth.user, auth.secret, if (detailed) "info" else "warning", chainPort = input.chainPort), entries.first().port, xrayLog)
-            input.copy(xrayPorts = ports, xrayAuth = auth, directIps = if (bridgeOnVpn) ips.values.distinct() else emptyList())
+            xray.start(Xray.config(entries, auth.user, auth.secret, if (detailed) "info" else "warning", chainPort = input.chainPort, dialerAuth = auth), entries.first().port, xrayLog)
+            input.copy(xrayPorts = ports, xrayAuth = auth, aetherPorts = wrappedAetherPorts, directIps = if (bridgeOnVpn) ips.values.distinct() else emptyList())
         } catch (e: Exception) {
             Log.e(TAG, "Xray failed", e)
             xrayLog.appendText("Xray couldn't start, so ${servers.size} servers that need it are left out: ${e.message}\n")
             input
+        }
+    }
+
+    /** Starts independent AETHER profiles after sing-box, so chain upstreams already listen. */
+    private fun startAetherProfiles(input: BoxInput, warpLog: File) {
+        val runners = mutableListOf<AetherRunner>()
+        aetherRunners = runners
+        // Previous members first: a later Aether dials through the earlier outbound.
+        val ordered = input.aetherProfiles.entries.sortedBy { (id, _) ->
+            var depth = 0
+            var current: String? = id
+            while (current != null && depth < 20) {
+                current = input.xrayChainPrevious[current]
+                if (current != null) depth++
+            }
+            depth
+        }
+        for ((id, profile) in ordered) {
+            if (stopping) return
+            val rawPort = rawAetherPorts[id] ?: input.aetherPorts[id] ?: throw IOException("AETHER port was not allocated")
+            val runner = AetherRunner(this, warpLog)
+            runners += runner
+            runner.start(profile, rawPort, upstreamPort = input.chainDialerPorts[id] ?: input.chainPort)
         }
     }
 
@@ -389,6 +457,7 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         runCatching { tunnels?.stop() }
         runCatching { chainTunnels?.stop() }
         runCatching { nameFinder?.stop() }
+        aetherRunners.forEach { runCatching { it.stop() } }
         Thread { synchronized(lock) { cleanUp(error) } }.start()
     }
 
@@ -420,6 +489,9 @@ class BridgeVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         server = null
         runCatching { xray?.stop() }
         xray = null
+        aetherRunners.forEach { runCatching { it.stop() } }
+        aetherRunners = emptyList()
+        rawAetherPorts = emptyMap()
         // Firefox VPN's core keeps running for the Servers page; only its proxy goes off.
         runCatching { tunnels?.stop() }
         tunnels = null
