@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900" role="img" aria-label="Vahid VPN Bridge server management panel demo">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1222"/><stop offset="1" stop-color="#111a2e"/></linearGradient><linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs>
+<rect x="0" y="0" width="1400" height="900" rx="0" fill="url(#bg)" stroke="none" stroke-width="1"/>
+<rect x="48" y="34" width="92" height="42" rx="10" fill="#1b2438" stroke="#34415e" stroke-width="1"/>
+<text x="94" y="62" font-size="18" fill="#cbd5e1" font-weight="400" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">خروج</text>
+<text x="1352" y="58" font-size="34" fill="#e8ecf6" font-weight="800" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">پنل مدیریت Vahid VPN Bridge</text>
+<text x="1352" y="88" font-size="17" fill="#94a3b8" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">مدیر: admin — کاربران، لینک اشتراک، کانال و اطلاعیهٔ اپ از اینجا مدیریت می‌شود.</text>
+<rect x="1120" y="104" width="232" height="34" rx="17" fill="#12332b" stroke="#1f6f5b" stroke-width="1"/>
+<text x="1236" y="127" font-size="16" fill="#6ee7b7" font-weight="700" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">● داده‌های نمونه (DEMO)</text>
+<rect x="1044" y="158" width="308" height="92" rx="14" fill="#1b2438" stroke="#2c3852" stroke-width="1"/>
+<text x="1198" y="202" font-size="36" fill="#e8ecf6" font-weight="800" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">۱۲۸</text>
+<text x="1198" y="232" font-size="17" fill="#94a3b8" font-weight="400" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">کل کاربران</text>
+<rect x="722" y="158" width="308" height="92" rx="14" fill="#1b2438" stroke="#2c3852" stroke-width="1"/>
+<text x="876" y="202" font-size="36" fill="#e8ecf6" font-weight="800" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">۱۱۶</text>
+<text x="876" y="232" font-size="17" fill="#94a3b8" font-weight="400" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">فعال</text>
+<rect x="400" y="158" width="308" height="92" rx="14" fill="#1b2438" stroke="#2c3852" stroke-width="1"/>
+<text x="554" y="202" font-size="36" fill="#e8ecf6" font-weight="800" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">۱۲</text>
+<text x="554" y="232" font-size="17" fill="#94a3b8" font-weight="400" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">غیرفعال</text>
+<rect x="78" y="158" width="308" height="92" rx="14" fill="#1b2438" stroke="#2c3852" stroke-width="1"/>
+<text x="232" y="202" font-size="36" fill="#e8ecf6" font-weight="800" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">۱۲۸</text>
+<text x="232" y="232" font-size="17" fill="#94a3b8" font-weight="400" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">دارای لینک اشتراک</text>
+<rect x="48" y="272" width="1304" height="352" rx="16" fill="#141e33" stroke="#2c3852" stroke-width="1"/>
+<text x="1320" y="310" font-size="25" fill="#e8ecf6" font-weight="800" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">کاربران</text>
+<rect x="880" y="326" width="440" height="44" rx="9" fill="#0d1526" stroke="#2c3852" stroke-width="1"/>
+<text x="1300" y="355" font-size="16" fill="#64748b" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">جستجو بر اساس نام کاربری…</text>
+<rect x="560" y="326" width="300" height="44" rx="9" fill="#0d1526" stroke="#2c3852" stroke-width="1"/>
+<text x="840" y="355" font-size="16" fill="#cbd5e1" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">همهٔ وضعیت‌ها  ▾</text>
+<rect x="404" y="326" width="140" height="44" rx="9" fill="#1e293b" stroke="#3b4a68" stroke-width="1"/>
+<text x="474" y="355" font-size="16" fill="#e8ecf6" font-weight="400" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">اعمال فیلتر</text>
+<rect x="280" y="326" width="108" height="44" rx="9" fill="#1e293b" stroke="#3b4a68" stroke-width="1"/>
+<text x="334" y="355" font-size="16" fill="#cbd5e1" font-weight="400" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">پاک‌کردن</text>
+<text x="1320" y="402" font-size="15" fill="#94a3b8" font-weight="700" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">کاربر</text>
+<text x="1085" y="402" font-size="15" fill="#94a3b8" font-weight="700" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">وضعیت</text>
+<text x="760" y="402" font-size="15" fill="#94a3b8" font-weight="700" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">لینک اشتراک (subscription)</text>
+<text x="250" y="402" font-size="15" fill="#94a3b8" font-weight="700" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">عملیات</text>
+<text x="1320" y="438" font-size="19" fill="#e8ecf6" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace" opacity="1">demo-user-01</text>
+<text x="1320" y="462" font-size="13" fill="#7c8aa5" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">ساخته‌شده: 2026-01-01</text>
+<rect x="1010" y="418" width="76" height="30" rx="15" fill="#14532d" stroke="none" stroke-width="1"/>
+<text x="1048" y="439" font-size="15" fill="#86efac" font-weight="700" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">فعال</text>
+<text x="975" y="439" font-size="16" fill="#a5c8ff" font-weight="400" text-anchor="end" font-family="ui-monospace,Consolas,monospace" opacity="1">https://example.com/sub/demo-user-01</text>
+<rect x="150" y="418" width="92" height="34" rx="8" fill="#1e293b" stroke="#3b4a68" stroke-width="1"/>
+<text x="196" y="440" font-size="14" fill="#e8ecf6" font-weight="400" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">غیرفعال کن</text>
+<rect x="68" y="418" width="68" height="34" rx="8" fill="#dc2626" stroke="none" stroke-width="1"/>
+<text x="102" y="440" font-size="15" fill="#e8ecf6" font-weight="700" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">حذف</text>
+<line x1="80" y1="474" x2="1320" y2="474" stroke="#24304a"/>
+<text x="1320" y="500" font-size="19" fill="#e8ecf6" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace" opacity="1">demo-user-02</text>
+<text x="1320" y="524" font-size="13" fill="#7c8aa5" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">ساخته‌شده: 2026-01-01</text>
+<rect x="1010" y="480" width="76" height="30" rx="15" fill="#14532d" stroke="none" stroke-width="1"/>
+<text x="1048" y="501" font-size="15" fill="#86efac" font-weight="700" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">فعال</text>
+<text x="975" y="501" font-size="16" fill="#a5c8ff" font-weight="400" text-anchor="end" font-family="ui-monospace,Consolas,monospace" opacity="1">https://example.com/sub/demo-user-02</text>
+<rect x="150" y="480" width="92" height="34" rx="8" fill="#1e293b" stroke="#3b4a68" stroke-width="1"/>
+<text x="196" y="502" font-size="14" fill="#e8ecf6" font-weight="400" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">غیرفعال کن</text>
+<rect x="68" y="480" width="68" height="34" rx="8" fill="#dc2626" stroke="none" stroke-width="1"/>
+<text x="102" y="502" font-size="15" fill="#e8ecf6" font-weight="700" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">حذف</text>
+<line x1="80" y1="536" x2="1320" y2="536" stroke="#24304a"/>
+<text x="1320" y="562" font-size="19" fill="#e8ecf6" font-weight="700" text-anchor="end" font-family="ui-monospace,Consolas,monospace" opacity="1">demo-user-03</text>
+<text x="1320" y="586" font-size="13" fill="#7c8aa5" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">ساخته‌شده: 2026-01-01</text>
+<rect x="1010" y="542" width="76" height="30" rx="15" fill="#3f2a12" stroke="none" stroke-width="1"/>
+<text x="1048" y="563" font-size="15" fill="#fbbf24" font-weight="700" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">غیرفعال</text>
+<text x="975" y="563" font-size="16" fill="#a5c8ff" font-weight="400" text-anchor="end" font-family="ui-monospace,Consolas,monospace" opacity="1">https://example.com/sub/demo-user-03</text>
+<rect x="150" y="542" width="92" height="34" rx="8" fill="#1e293b" stroke="#3b4a68" stroke-width="1"/>
+<text x="196" y="564" font-size="14" fill="#e8ecf6" font-weight="400" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">فعال کن</text>
+<rect x="68" y="542" width="68" height="34" rx="8" fill="#dc2626" stroke="none" stroke-width="1"/>
+<text x="102" y="564" font-size="15" fill="#e8ecf6" font-weight="700" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">حذف</text>
+<text x="1320" y="608" font-size="14" fill="#7c8aa5" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">راهنما: لینک اشتراک فقط برای همان کاربر در اپ نمایش داده می‌شود؛ خالی گذاشتنش یعنی کاربر هنوز اشتراکی ندارد.</text>
+<rect x="716" y="648" width="636" height="214" rx="16" fill="#141e33" stroke="#2c3852" stroke-width="1"/>
+<text x="1320" y="686" font-size="23" fill="#e8ecf6" font-weight="800" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">ساخت کاربر جدید</text>
+<text x="1320" y="714" font-size="14" fill="#94a3b8" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">نام کاربری</text>
+<rect x="980" y="720" width="340" height="34" rx="8" fill="#0d1526" stroke="#2c3852" stroke-width="1"/>
+<text x="1304" y="743" font-size="14" fill="#cbd5e1" font-weight="400" text-anchor="end" font-family="ui-monospace,Consolas,monospace" opacity="1">demo-user-04</text>
+<text x="1320" y="762" font-size="14" fill="#94a3b8" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">رمز عبور</text>
+<rect x="980" y="768" width="340" height="34" rx="8" fill="#0d1526" stroke="#2c3852" stroke-width="1"/>
+<text x="1304" y="791" font-size="14" fill="#cbd5e1" font-weight="400" text-anchor="end" font-family="ui-monospace,Consolas,monospace" opacity="1">••••••••••</text>
+<text x="1320" y="810" font-size="14" fill="#94a3b8" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">لینک اشتراک Xray (اختیاری)</text>
+<rect x="980" y="816" width="340" height="34" rx="8" fill="#0d1526" stroke="#2c3852" stroke-width="1"/>
+<text x="1304" y="839" font-size="14" fill="#cbd5e1" font-weight="400" text-anchor="end" font-family="ui-monospace,Consolas,monospace" opacity="1">https://example.com/sub/demo-user-04</text>
+<rect x="748" y="796" width="150" height="44" rx="9" fill="#dc2626" stroke="none" stroke-width="1"/>
+<text x="823" y="825" font-size="17" fill="#e8ecf6" font-weight="800" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">ساخت کاربر</text>
+<text x="1320" y="852" font-size="14" fill="#7c8aa5" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">کاربر بعد از ورود، اشتراکش را خودکار داخل اپ می‌گیرد.</text>
+<rect x="48" y="648" width="636" height="214" rx="16" fill="#141e33" stroke="#2c3852" stroke-width="1"/>
+<text x="652" y="686" font-size="23" fill="#e8ecf6" font-weight="800" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">تنظیمات اپ و اطلاع‌رسانی</text>
+<text x="652" y="714" font-size="14" fill="#94a3b8" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">لینک کانال تلگرام</text>
+<rect x="312" y="720" width="340" height="34" rx="8" fill="#0d1526" stroke="#2c3852" stroke-width="1"/>
+<text x="636" y="743" font-size="13" fill="#cbd5e1" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">https://t.me/example_channel</text>
+<text x="652" y="762" font-size="14" fill="#94a3b8" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">عنوان پاپ‌آپ شروع برنامه</text>
+<rect x="312" y="768" width="340" height="34" rx="8" fill="#0d1526" stroke="#2c3852" stroke-width="1"/>
+<text x="636" y="791" font-size="13" fill="#cbd5e1" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">نسخهٔ جدید Vahid VPN Bridge</text>
+<text x="652" y="810" font-size="14" fill="#94a3b8" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">متن دکمهٔ اول / دوم</text>
+<rect x="312" y="816" width="340" height="34" rx="8" fill="#0d1526" stroke="#2c3852" stroke-width="1"/>
+<text x="636" y="839" font-size="13" fill="#cbd5e1" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">کانال Bridge  ·  کانال وحید</text>
+<rect x="80" y="796" width="170" height="44" rx="9" fill="url(#accent)" stroke="none" stroke-width="1"/>
+<text x="165" y="825" font-size="16" fill="#e8ecf6" font-weight="800" text-anchor="middle" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">ذخیره و انتشار</text>
+<text x="652" y="852" font-size="14" fill="#7c8aa5" font-weight="400" text-anchor="end" font-family="'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif" opacity="1">پاپ‌آپ، کانال و اطلاعیه بدون آپدیت اپ از پنل مدیریت می‌شود.</text>
+</svg>
