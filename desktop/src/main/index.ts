@@ -13,21 +13,22 @@ import { byPublicScore, publicScore } from '../shared/publicscore'
 import { installPerAppDriver, perAppDriverReady, removeOldProxiFyre, restoreDns } from './perapp'
 import { Store } from './store'
 import { fetchSubscription, SubscriptionAnswer, type SubscriptionResult } from './subscription'
-import { ACCOUNT_SUBSCRIPTION_NAME, AccountAnswer, accountLogin, accountLogout, accountMe, accountRegister, checkCredentials, validChannelUrl } from './account'
+import { ACCOUNT_SUBSCRIPTION_NAME, AccountAnswer, accountLogin, accountLogout, accountMe, accountRegister, checkCredentials, panelConfig, validChannelUrl } from './account'
+import { announcementKey, sanitizePopupUrl, shouldShowAnnouncement } from './remoteconfig'
 import { forgetLan } from './lan'
 import { clearSystemProxy, flushDns, isAdmin, listProcesses, relaunchAsAdmin, stopLeftoverEngines } from './system'
-import { latestRelease, runInstaller, type Release } from './updater'
+import { checkForUpdate, detectUpdateTarget, isSnoozed, latestRelease, makeSnooze, parseSha256Sums, RELEASES_PAGE, replaceAppImage, runInstaller, type Release } from './updater'
 import { downloadTo, type Fetcher } from './download'
 import { CloudflareError, makeCloudServer } from './cloudflare'
 import { KIT_MAX_BYTES, kitReadme, readKit, type Kit } from './kit'
-import { isWarp, isWarpConfig, newWarpConfig, newWarpServer } from './warp'
+import { applyWarpConfigPatch, isWarp, isWarpConfig, newWarpConfig, newWarpServer, sameWarpConfig } from './warp'
 import { isFirefox, newFirefoxServer } from './firefox'
 import { isEmergency, isWay, newWayServer } from './ways'
 import { dnsServerScript } from './ownways'
 import { canNest, FREE_KINDS, hopsKey, INNER_KINDS, OWN_KINDS, waysToTest, wayTitle, type FreeKind, type Hop, type OwnKind, type Relay } from '../shared/ways'
 import { normalizeSite } from '../shared/sites'
-import { AUTO_SERVER, PSIPHON_REGIONS, usesTun } from '../shared/types'
-import type { AccountInfo, AccountMe, AppRule, AppState, CoreStatus, DnsSetup, Engine, ImportResult, LogLine, PlacesKind, RunningProcess, ServerProfile, Settings, SkippedConfig, SpeedTestStatus, PrepareInfo, KitResult, Subscription, TrafficStats, UpdateStatus, WarpOptions } from '../shared/types'
+import { AUTO_SERVER, PSIPHON_REGIONS, usesTun, WARP_METHODS } from '../shared/types'
+import type { AccountInfo, AccountMe, RemoteConfigInfo, AppRule, AppState, CoreStatus, DnsSetup, Engine, ImportResult, LogLine, PlacesKind, RunningProcess, ServerProfile, Settings, SkippedConfig, SpeedTestStatus, PrepareInfo, KitResult, Subscription, TrafficStats, UpdateStatus, WarpConfigPatch, WarpOptions } from '../shared/types'
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -330,7 +331,9 @@ function withAutoPing(result: ImportResult, reason: string): ImportResult {
 
 function addLinks(links: string[]): ImportResult {
   const existing = new Set(store.state.servers.map((s) => s.link))
-  const { servers, skipped } = parseLinks(links.filter((l) => !existing.has(l)))
+  const parsed = parseLinks(links.filter((l) => !existing.has(l)))
+  const servers = parsed.servers.filter((s, i) => !isWarpConfig(s) || ![...store.state.servers, ...parsed.servers.slice(0, i)].some((x) => sameWarpConfig(x, s)))
+  const skipped = parsed.skipped
   store.update((s) => {
     const received = servers.filter(isWarp)
     s.servers.push(...servers.filter((x) => !isWarp(x)))
@@ -696,7 +699,7 @@ core.findServer = (id) => store.state.servers.find((s) => s.id === id)
 // A saved WARP config's gateway stopped answering and the scan found another: keep the new one.
 core.onWarpPeer = (id, peer, method) => {
   const server = store.state.servers.find((s) => s.id === id)
-  if (!server?.warp) return
+  if (!server?.warp || server.warp.seeded) return
   store.update(() => (server.warp = { ...server.warp!, peer, method }))
   pushState()
 }
@@ -704,7 +707,6 @@ core.onWarpPeer = (id, peer, method) => {
 // ---------- updates ----------
 
 const UPDATE_CHECK_EVERY_MS = 6 * 3600_000
-const RELEASES_PAGE = 'https://github.com/m4hdisa/Bridge-app/releases/latest'
 let update: UpdateStatus = { state: 'idle', current: app.getVersion() }
 
 function setUpdate(u: UpdateStatus): void {
@@ -733,25 +735,65 @@ async function downloadInstaller(r: Pick<Release, 'installerUrl' | 'size' | 'sha
 }
 
 /**
- * Private edition: the public Bridge releases must never replace this build, so there is no
- * GitHub update check here. New private builds come from Vahid.
+ * In-app update from GitHub (vahidgh1366/vahid-vpn; no panel link anywhere). A quiet check
+ * (startup, then every 6 hours) respects the "Later" snooze; a manual check from Settings
+ * always shows what it found. Nothing is downloaded or installed without the user pressing it.
  */
-async function checkUpdate(_quiet: boolean): Promise<void> {
-  setUpdate({ state: 'latest', current: app.getVersion(), checkedAt: Date.now() })
+async function checkUpdate(quiet: boolean): Promise<void> {
+  if (update.state === 'downloading' || update.state === 'installing' || update.state === 'checking') return
+  const before = update
+  if (!quiet) setUpdate({ ...update, state: 'checking', error: undefined, note: undefined })
+  try {
+    const found = await reach('Update check', !quiet, (get) => checkForUpdate(get))
+    const snoozed = found.state === 'available' && quiet && isSnoozed(store.state.updateSnooze, found.update!.version)
+    setUpdate({ ...found, snoozed: snoozed || undefined })
+    if (found.state === 'available') core.log(`Update: ${found.update!.version} is available on GitHub${snoozed ? ' (prompt snoozed with Later)' : ''}`)
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    core.log(`Update check failed: ${msg}`, 'warn')
+    // A quiet check that could not reach GitHub changes nothing the user sees.
+    setUpdate(quiet ? before : { ...before, state: 'error', checkedAt: Date.now(), error: `Could not check for updates: ${msg}` })
+    if (!quiet) throw new Error(`Could not check for updates: ${msg}`)
+  }
+}
+
+/** "Later": hide the prompt for this version for a day. Settings still shows the update. */
+function snoozeUpdate(): void {
+  const version = update.update?.version
+  if (!version) return
+  store.update((s) => (s.updateSnooze = makeSnooze(version)))
+  setUpdate({ ...update, snoozed: true })
 }
 
 async function installUpdate(): Promise<void> {
   const u = update.update
   if (update.state !== 'available' && update.state !== 'error') return
-  if (!u?.installerUrl) {
+  if (!u?.installerUrl || !u.assetName) {
     await shell.openExternal(u?.pageUrl ?? RELEASES_PAGE)
     return
   }
-  setUpdate({ ...update, state: 'downloading', progress: 0, error: undefined })
-  const file = join(app.getPath('temp'), `Vahid-VPN-Bridge-Setup-${u.version}.exe`)
+  const target = detectUpdateTarget()
+  setUpdate({ ...update, state: 'downloading', progress: 0, error: undefined, note: undefined, snoozed: undefined })
+  // Verify against the release's SHA256SUMS.txt when it has one; GitHub's digest otherwise.
+  let sha256 = u.sha256
+  if (u.sumsUrl) {
+    try {
+      const text = await reach('Update checksums', true, async (get) => {
+        const res = await get(u.sumsUrl!)
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.text()
+      })
+      sha256 = parseSha256Sums(text, u.assetName) ?? sha256
+    } catch (e) {
+      core.log(`Update: could not read SHA256SUMS.txt (${e instanceof Error ? e.message : e}); ${sha256 ? "using GitHub's digest" : 'no hash to verify against'}`, 'warn')
+    }
+  }
+  if (!sha256) core.log('Update: the release has no SHA256 for this file; downloading without verification', 'warn')
+  const dir = process.platform === 'win32' ? app.getPath('temp') : app.getPath('downloads')
+  const file = join(dir, u.assetName.replace(/[^A-Za-z0-9._-]/g, '_'))
   let shown = 0
   try {
-    await downloadInstaller(u, file, (p) => {
+    await downloadInstaller({ ...u, sha256 }, file, (p) => {
       // One message per percent is plenty for a progress bar.
       if (p - shown >= 0.01) setUpdate({ ...update, progress: (shown = p) })
     })
@@ -760,12 +802,38 @@ async function installUpdate(): Promise<void> {
     setUpdate({ ...update, state: 'error', error: `Update download failed: ${msg}` })
     throw new Error(`Update download failed: ${msg}`)
   }
-  setUpdate({ ...update, state: 'installing', progress: 1 })
-  core.log(`Installing Bridge ${u.version}; Bridge restarts when it's done`)
-  await core.stop()
-  runInstaller(file)
-  quitting = true
-  app.quit()
+  core.log(`Update: ${u.assetName} downloaded${sha256 ? ' and its SHA256 verified' : ''}`)
+  if (target.packageType === 'windows') {
+    setUpdate({ ...update, state: 'installing', progress: 1 })
+    core.log(`Installing ${u.version}; Bridge restarts when it's done`)
+    await core.stop()
+    runInstaller(file)
+    quitting = true
+    app.quit()
+    return
+  }
+  if (target.packageType === 'appimage' && target.appImagePath) {
+    try {
+      replaceAppImage(file, target.appImagePath)
+      setUpdate({ ...update, state: 'available', progress: 1, note: 'Update downloaded and put in place of the old AppImage. Close Bridge and open it again to use the new version.' })
+      core.log(`Update: AppImage replaced at ${target.appImagePath}; reopen Bridge to use ${u.version}`)
+      return
+    } catch (e) {
+      core.log(`Update: could not replace the AppImage (${e instanceof Error ? e.message : e}); the new file is in Downloads`, 'warn')
+    }
+  }
+  // deb/rpm (and an AppImage that could not be replaced): hand the verified file to the
+  // system's own installer; it asks for the password itself. Bridge never runs sudo.
+  const opened = await shell.openPath(file)
+  setUpdate({
+    ...update,
+    state: 'available',
+    progress: 1,
+    note: opened
+      ? 'Update downloaded to your Downloads folder. Open it there to install, then reopen Bridge.'
+      : 'Update downloaded. Finish installing it in the window that opened, then reopen Bridge.'
+  })
+  core.log(`Update: opened ${file} for installing${opened ? ` (the system could not open it: ${opened})` : ''}`)
 }
 
 // ---------- preparing for a shutdown ----------
@@ -985,7 +1053,7 @@ async function addSubscription(name: string, url: string): Promise<ImportResult>
   return refreshSubscription(id)
 }
 
-// ---------- private account (panel.vahidgheiby.cv) ----------
+// ---------- private account (panel.example.com) ----------
 //
 // Sign in once; the panel then says what this account's subscription is, which Telegram
 // channel to show and whether there is an announcement. The subscription lands in the
@@ -1033,7 +1101,7 @@ function accountInfo(): AccountInfo {
     enabled: a?.enabled !== false,
     hasSubscription: !!a?.hasSubscription,
     subscriptionServers: group ? store.state.servers.filter((x) => x.subscriptionId === group.id).length : 0,
-    channelUrl: validChannelUrl(a?.channelUrl),
+    channelUrl: a?.channelUrl ? validChannelUrl(a.channelUrl) : (store.state.remoteConfig?.config.channelUrl ?? validChannelUrl(undefined)),
     announcement,
     lastSyncAt: a?.lastSyncAt,
     error: accountError,
@@ -1201,6 +1269,68 @@ handle('accountRefresh', () => refreshAccount(true))
 handle('accountDismissAnnouncement', (id: number | string) => {
   store.update(() => (storedAccount().dismissedAnnouncementId = id))
   return pushAccount()
+})
+
+// ---------- remote startup popup (public /api/config) ----------
+
+/** Dismissed in this launch: every_launch closes for now and returns next launch. */
+const dismissedThisLaunch = new Set<string>()
+
+function remoteConfigInfo(): RemoteConfigInfo {
+  const cached = store.state.remoteConfig?.config
+  const a = cached?.announcement ?? null
+  const show =
+    a &&
+    shouldShowAnnouncement(a, {
+      platform: process.platform,
+      appVersion: app.getVersion(),
+      seen: store.state.announcementSeen?.[announcementKey(a)],
+      dismissedThisLaunch: dismissedThisLaunch.has(announcementKey(a))
+    })
+  return { channelUrl: cached?.channelUrl ?? validChannelUrl(undefined), announcement: show ? a : null }
+}
+
+function pushRemoteConfig(): RemoteConfigInfo {
+  const info = remoteConfigInfo()
+  send('remoteConfig', info)
+  return info
+}
+
+/** Fetches /api/config on startup; offline or on error the last good cache (or bundled channels) stays. */
+async function fetchRemoteConfig(): Promise<void> {
+  try {
+    const config = await reach('Remote config', false, (get) => panelConfig(get))
+    store.update((s) => (s.remoteConfig = { config, fetchedAt: Date.now() }))
+    const a = config.announcement
+    if (a && remoteConfigInfo().announcement) {
+      store.update((s) => {
+        s.announcementSeen ??= {}
+        const key = announcementKey(a)
+        s.announcementSeen[key] = { ...s.announcementSeen[key], shownAt: Date.now() }
+      })
+    }
+    pushRemoteConfig()
+    pushAccount()
+  } catch (e) {
+    core.log(`Remote config: ${e instanceof Error ? e.message : e}; keeping ${store.state.remoteConfig ? 'the last good copy' : 'the bundled channels'}`, 'warn')
+    pushRemoteConfig()
+  }
+}
+
+handle('getRemoteConfig', () => remoteConfigInfo())
+handle('dismissRemoteAnnouncement', (id: number | string, version?: string) => {
+  const key = announcementKey({ id, version })
+  dismissedThisLaunch.add(key)
+  store.update((s) => {
+    s.announcementSeen ??= {}
+    s.announcementSeen[key] = { ...s.announcementSeen[key], dismissedAt: Date.now() }
+  })
+  return pushRemoteConfig()
+})
+handle('openExternal', async (url: string) => {
+  const safe = sanitizePopupUrl(url)
+  if (!safe) throw new Error('That link cannot be opened')
+  await shell.openExternal(safe)
 })
 
 handle('importText', (text: string) => importLinks(text))
@@ -1441,8 +1571,8 @@ handle('findWarpConfigs', async () => {
   const inIran = (f: (typeof found)[number]) => (f.exit && f.exit !== 'IR' ? 0 : 1)
   found.sort((a, b) => inIran(a) - inIran(b) || (b.downMbps ?? 0) - (a.downMbps ?? 0) || a.readyMs - b.readyMs)
   store.update((s) => {
-    // Configs someone sent stay: their accounts can't be found again.
-    const old = new Set(s.servers.filter((x) => isWarpConfig(x) && !x.warp?.shared).map((x) => x.id))
+    // Configs someone sent stay: their accounts can't be found again. The seeded default stays too.
+    const old = new Set(s.servers.filter((x) => isWarpConfig(x) && !x.warp?.shared && !x.warp?.seeded).map((x) => x.id))
     const configs = found.map(newWarpConfig)
     let at = s.servers.findIndex((x) => isWarp(x) && !isWarpConfig(x))
     if (at < 0) s.servers.unshift(newWarpServer()), (at = 0)
@@ -1496,7 +1626,17 @@ handle('clearWarpKey', async () => {
 handle('setWarpMethod', async (id: string, method: WarpOptions['method']) => {
   const server = store.state.servers.find((s) => s.id === id)
   if (!server || !isWarp(server)) throw new Error('Not the WARP server')
-  store.update(() => (server.warp = { method }))
+  if (method !== 'auto' && method !== 'auto-foreign' && !WARP_METHODS.some((m) => m.id === method)) throw new Error('Unknown WARP method')
+  // Only the method changes: a saved config keeps its gateway, server name, scan and IP family.
+  store.update(() => (server.warp = { ...server.warp, method }))
+  pushState()
+  if (store.state.selectedServerId === id) await reconnectIfRunning()
+})
+handle('updateWarpConfig', async (id: string, patch: WarpConfigPatch) => {
+  const server = store.state.servers.find((s) => s.id === id)
+  if (!server) throw new Error('Server not found')
+  // Validated and applied as one save, so the edit is on disk before the window is told.
+  store.update(() => applyWarpConfigPatch(server, patch))
   pushState()
   if (store.state.selectedServerId === id) await reconnectIfRunning()
 })
@@ -1574,6 +1714,7 @@ handle('pickExe', async () => {
 handle('getUpdate', () => update)
 handle('checkUpdate', () => checkUpdate(false))
 handle('installUpdate', () => installUpdate())
+handle('snoozeUpdate', () => snoozeUpdate())
 handle('openUpdatePage', () => shell.openExternal(update.update?.pageUrl ?? RELEASES_PAGE))
 
 handle('connect', () => connect())
@@ -1706,6 +1847,8 @@ app.whenReady().then(async () => {
   setTimeout(() => void refreshDueSubscriptions().then(() => autoPing('startup')), 10_000)
   // Private edition: with a saved session, ask the panel for the subscription/channel/announcement.
   setTimeout(() => void refreshAccount(false).catch(() => undefined), 3_000)
+  // Remote startup popup + channel, public config; the cache shows first when offline.
+  setTimeout(() => void fetchRemoteConfig(), 1_500)
   setInterval(() => void refreshDueSubscriptions().then(() => autoPing('every 10 minutes')), AUTO_PING_EVERY_MS)
   // Look for a new Bridge shortly after start and then a few times a day.
   setTimeout(() => void checkUpdate(true), 20_000)

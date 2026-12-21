@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { AppState, Settings } from '../shared/types'
-import { isWarp, isWarpConfig } from './warp'
+import { isWarp, isWarpConfig, newWarpServer, seedDefaultAether } from './warp'
 import { newWayServer } from './ways'
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -38,7 +38,17 @@ export class Store {
 
   private load(): AppState {
     const empty: AppState = { servers: [], subscriptions: [], appRules: [], settings: { ...DEFAULT_SETTINGS } }
-    if (!existsSync(this.file)) return empty
+    if (!existsSync(this.file)) {
+      // Fresh install: Free WARP with the default All/Hamrah config seeded and selected.
+      // The flag is saved with the first update; deleting the config saves it too, so the
+      // seed never comes back.
+      const warp = newWarpServer()
+      empty.servers.push(warp)
+      const seed = seedDefaultAether(empty.servers)
+      empty.selectedServerId = seed?.id ?? warp.id
+      empty.defaultAetherSeeded = true
+      return empty
+    }
     try {
       const saved = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<AppState>
       // Only keep known settings, so options removed in newer versions disappear.
@@ -72,10 +82,23 @@ export class Store {
         }
         for (const s of servers) if (s.protocol === 'chain') s.name = s.server = 'Advanced connection'
       }
-      return { ...empty, ...saved, servers, selectedServerId, settings }
+      // Upgrade: seed the default All/Hamrah config once, beside Free WARP, without touching
+      // the selection or any existing config. An equivalent config already there counts as
+      // seeded. The flag persists on the next save; deleting the config saves it, so it is
+      // never re-added.
+      let defaultAetherSeeded = saved.defaultAetherSeeded
+      if (!defaultAetherSeeded) {
+        seedDefaultAether(servers)
+        defaultAetherSeeded = true
+      }
+      return { ...empty, ...saved, servers, selectedServerId, settings, defaultAetherSeeded }
     } catch {
-      // Keep the broken file for inspection and start fresh.
+      // Keep the broken file for inspection and start fresh, seeded like a fresh install.
       renameSync(this.file, this.file + '.broken')
+      const warp = newWarpServer()
+      empty.servers.push(warp)
+      empty.selectedServerId = seedDefaultAether(empty.servers)?.id ?? warp.id
+      empty.defaultAetherSeeded = true
       return empty
     }
   }

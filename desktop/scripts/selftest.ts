@@ -10,7 +10,9 @@ import { buildConfig, buildTestConfig, serverTag } from '../src/main/config'
 import { appSlots, buildPerAppConfig, perAppName } from '../src/main/perapp'
 import { usageFromNames } from '../src/main/subscription'
 import { accountErrorMessage, checkCredentials, parseAccountMe, validChannelUrl } from '../src/main/account'
-import { isNewer } from '../src/shared/version'
+import { compareVersions, isNewer } from '../src/shared/version'
+import { detectUpdateTarget, isSnoozed, makeSnooze, parseSha256Sums, replaceAppImage, selectUpdateAsset, shortNotes, UPDATE_SNOOZE_MS } from '../src/main/updater'
+import { announcementKey, parseRemoteConfig, sanitizePopupUrl, shouldShowAnnouncement } from '../src/main/remoteconfig'
 import { normalizeSite, siteDomains } from '../src/shared/sites'
 import { handoffCandidates, isPublicIPv4 } from '../src/main/handoff'
 import { answerAddresses } from '../src/main/dnsrelay'
@@ -18,7 +20,7 @@ import { hasInternetIpv6, proxyCleanupCommand } from '../src/main/system'
 import { findPathMtu, recommendMtu } from '../src/main/mtu'
 import { adapterDialer, averageMbps } from '../src/main/speedtest'
 import { lanAddresses } from '../src/main/lan'
-import { fastestTry, fastWay, newWarpServer, speedFindTries } from '../src/main/warp'
+import { aetherLinkFor, applyWarpConfigPatch, DEFAULT_AETHER_LINK, fastestTry, fastWay, newDefaultAetherServer, newWarpServer, parseAetherLink, sameWarpConfig, seedDefaultAether, speedFindTries, warpArgs } from '../src/main/warp'
 import { Store } from '../src/main/store'
 import { bridgeLines, newWayServer, torrc } from '../src/main/ways'
 import { killProcess } from '../src/main/core'
@@ -568,6 +570,174 @@ console.log('MTU finder')
       same('Psiphon inside WARP becomes Psiphon with its country', moved('DE'), ['psiphon', 'DE', ''])
       same('Psiphon from any country', moved('auto'), ['psiphon', '', ''])
       same("WARP's own choices stay", [moved(''), moved('IR'), moved('fast:DE'), moved('firefox')], [['warp', '', ''], ['warp', '', 'IR'], ['warp', '', 'fast:DE'], ['warp', '', 'firefox']])
+    }
+    {
+      // The default All/Hamrah Aether config (0.12.2): parser, seed-once, and the core flags.
+      const parsed = parseAetherLink(DEFAULT_AETHER_LINK)
+      same('aether:// default parses to MASQUE H3 on the IPv6 gateway', [parsed.name, parsed.peer, parsed.warp.method, parsed.warp.sni, parsed.warp.scan, parsed.warp.ipVersion], ['All/Hamrah', '[2606:4700:103::1]:443', 'h3', 'www.chess.com', 'balanced', 'both'])
+      const viaLink = parseLink(DEFAULT_AETHER_LINK)
+      same('aether:// imports as a saved Free WARP config', [viaLink.name, viaLink.engine, viaLink.server, viaLink.port, viaLink.warp?.peer], ['All/Hamrah', 'aether', '[2606:4700:103::1]', 443, '[2606:4700:103::1]:443'])
+      const rejects = (link: string) => { try { parseAetherLink(link); return false } catch { return true } }
+      same('aether:// rejects non-WARP gateways and unknown values', [
+        rejects('aether://8.8.8.8:443?protocol=masque&transport=h3#x'),
+        rejects('aether://[2606:4700:103::1]:443?protocol=masque&scan=wild#x'),
+        rejects('aether://[2606:4700:103::1]:443?protocol=masque&ip=ipv5#x'),
+        rejects('aether://[2606:4700:103::1]:443?protocol=ss#x'),
+        rejects('aether://[2606:4700:103::1]:443?protocol=masque&sni=not a host#x'),
+        rejects('aether://user:pass@[2606:4700:103::1]:443?protocol=masque#x')
+      ], [true, true, true, true, true, true])
+      const args = warpArgs('h3', 1234, 'C:\\data\\aether.toml', parsed.peer, false, false, undefined, parsed.warp.sni, undefined, undefined, { scan: parsed.warp.scan, ipVersion: parsed.warp.ipVersion })
+      same('warpArgs: peer brackets, SNI, balanced scan and --ip both (never -4/-6)', [
+        args.includes('--masque') && args.includes('--h3'),
+        args[args.indexOf('--peer') + 1],
+        args[args.indexOf('--masque-sni') + 1],
+        args[args.indexOf('--scan') + 1],
+        args[args.indexOf('--ip') + 1],
+        args.includes('-4') || args.includes('-6')
+      ], [true, '[2606:4700:103::1]:443', 'www.chess.com', 'balanced', 'both', false])
+      const plain = warpArgs('h3', 1234, 'C:\\data\\aether.toml')
+      same('warpArgs without a config choice keeps turbo and -4', [plain[plain.indexOf('--scan') + 1], plain.includes('-4'), plain.includes('--ip')], ['turbo', true, false])
+      const v6 = warpArgs('h2', 1234, 'C:\\data\\aether.toml', undefined, false, false, undefined, 'www.chess.com', undefined, undefined, { ipVersion: 'ipv6' })
+      same('warpArgs ip=ipv6 replaces -4 with --ip v6', [v6[v6.indexOf('--ip') + 1], v6.includes('-4')], ['v6', false])
+      // Seed idempotence and equivalence (same config, parameters reordered).
+      const list: ServerProfile[] = [newWarpServer()]
+      const first = seedDefaultAether(list)
+      same('seed adds All/Hamrah once, beside Free WARP', [!!first, list.length, list[1]?.name, seedDefaultAether(list), list.length], [true, 2, 'All/Hamrah', undefined, 2])
+      same('an equivalent aether:// config counts as the same', sameWarpConfig(parseLink('aether://[2606:4700:103::1]:443?sni=www.chess.com&ip=both&scan=balanced&transport=h3&protocol=masque#Other'), newDefaultAetherServer()), true)
+      // Fresh install: seeded and selected; deleting it is final.
+      const freshFile = join(dir, 'fresh-state.json')
+      const fresh = new Store(freshFile)
+      const seed = fresh.state.servers.find((x) => x.warp?.seeded)
+      same('fresh install seeds All/Hamrah and selects it', [seed?.name, fresh.state.selectedServerId === seed?.id, fresh.state.defaultAetherSeeded], ['All/Hamrah', true, true])
+      fresh.update((s) => (s.servers = s.servers.filter((x) => x.id !== seed!.id)))
+      same('deleted default is not re-added', [new Store(freshFile).state.servers.some((x) => x.warp?.seeded), new Store(freshFile).state.defaultAetherSeeded], [false, true])
+      // Upgrade: seeded once, selection and existing configs untouched, no duplicate on reload.
+      const upFile = join(dir, 'upgrade-state.json')
+      const mine = parseLink(SAMPLES['trojan'])
+      writeFileSync(upFile, JSON.stringify({ servers: [mine], selectedServerId: mine.id, settings: { settingsVersion: 4 } }))
+      const up = new Store(upFile)
+      same('upgrade seeds All/Hamrah without touching selection or configs', [up.state.servers.filter((x) => x.warp?.seeded).length, up.state.selectedServerId, up.state.servers.some((x) => x.id === mine.id && x.link === mine.link)], [1, mine.id, true])
+      up.save()
+      same('reload after upgrade does not duplicate the seed', new Store(upFile).state.servers.filter((x) => x.warp?.seeded).length, 1)
+      const eqFile = join(dir, 'equivalent-state.json')
+      writeFileSync(eqFile, JSON.stringify({ servers: [parseLink(DEFAULT_AETHER_LINK)], settings: { settingsVersion: 4 } }))
+      same('upgrade with an equivalent config already there adds nothing', new Store(eqFile).state.servers.length, 1)
+      // Editing the seeded config: every field, persisted across reopen, link rewritten, still seeded.
+      const editFile = join(dir, 'edit-state.json')
+      const editStore = new Store(editFile)
+      const target = editStore.state.servers.find((x) => x.warp?.seeded)!
+      editStore.update(() => applyWarpConfigPatch(target, { name: 'My Hamrah', peer: '[2606:4700:103::2]:8443', method: 'h2', sni: 'chatgpt.com', scan: 'turbo', ipVersion: 'ipv6' }))
+      const reopened = new Store(editFile).state.servers.find((x) => x.id === target.id)!
+      same('seeded config edits persist after reopen', [reopened.name, reopened.warp?.peer, reopened.warp?.method, reopened.warp?.sni, reopened.warp?.scan, reopened.warp?.ipVersion, reopened.warp?.seeded, reopened.server, reopened.port], ['My Hamrah', '[2606:4700:103::2]:8443', 'h2', 'chatgpt.com', 'turbo', 'ipv6', true, '[2606:4700:103::2]', 8443])
+      same('edited link round-trips through the parser', parseAetherLink(reopened.link).warp, reopened.warp && { method: 'h2', peer: '[2606:4700:103::2]:8443', sni: 'chatgpt.com', scan: 'turbo', ipVersion: 'ipv6' })
+      same('aetherLinkFor of the default is the default link', aetherLinkFor(newDefaultAetherServer().warp!, 'All/Hamrah'), DEFAULT_AETHER_LINK)
+      const badPatch = (patch: Parameters<typeof applyWarpConfigPatch>[1]) => { try { applyWarpConfigPatch(reopened, patch); return false } catch { return true } }
+      same('edit rejects a non-WARP gateway, bad SNI and empty name, leaving the config untouched', [
+        badPatch({ name: 'x', peer: '8.8.8.8:443', method: 'h3' }),
+        badPatch({ name: 'x', peer: '[2606:4700:103::1]:443', method: 'h3', sni: 'not a host' }),
+        badPatch({ name: '  ', peer: '[2606:4700:103::1]:443', method: 'h3' }),
+        reopened.name
+      ], [true, true, true, 'My Hamrah'])
+      // Deleting the edited seeded config: never re-added on reopen.
+      const delStore = new Store(editFile)
+      delStore.update((s) => (s.servers = s.servers.filter((x) => x.id !== target.id)))
+      same('deleted edited default is not re-added', new Store(editFile).state.servers.some((x) => x.warp?.seeded), false)
+    }
+    {
+      // In-app update: version compare, asset selection, checksums, snooze, AppImage replacement.
+      same('semantic version compare', [
+        compareVersions('0.12.2', '0.12.1') > 0,
+        compareVersions('v0.13.0', '0.12.9') > 0,
+        compareVersions('0.12.2', '0.12.2') === 0,
+        compareVersions('0.12.2', '0.12.2-beta.1') > 0,
+        compareVersions('0.12.2-beta.2', '0.12.2-beta.10') < 0,
+        compareVersions('1.0', '0.99.99') > 0,
+        isNewer('0.12.1', '0.12.2')
+      ], [true, true, true, true, true, true, false])
+      const assets = [
+        'Vahid-VPN-Bridge-Private-Setup-0.13.0-windows-x64.exe',
+        'Vahid-VPN-Bridge-Private-Setup-0.13.0-windows-x64.exe.blockmap',
+        'Vahid-VPN-Bridge-Private-0.13.0-linux-amd64.deb',
+        'Vahid-VPN-Bridge-Private-0.13.0-linux-x86_64.AppImage',
+        'Vahid-VPN-Bridge-Private-0.13.0-linux-x86_64.rpm',
+        'SHA256SUMS-desktop.txt',
+        'vahid-vpn-0.13.0-arm64.apk'
+      ].map((name) => ({ name, browser_download_url: `https://example.com/${name}`, size: 1 }))
+      const pickFor = (t: Parameters<typeof selectUpdateAsset>[1]) => selectUpdateAsset(assets, t)?.name
+      same('update asset per platform/package', [
+        pickFor({ platform: 'win32', arch: 'x64', packageType: 'windows' }),
+        pickFor({ platform: 'linux', arch: 'x64', packageType: 'deb' }),
+        pickFor({ platform: 'linux', arch: 'x64', packageType: 'rpm' }),
+        pickFor({ platform: 'linux', arch: 'x64', packageType: 'appimage' }),
+        pickFor({ platform: 'linux', arch: 'x64', packageType: 'unknown' }),
+        pickFor({ platform: 'darwin', arch: 'arm64', packageType: 'unknown' })
+      ], [assets[0].name, assets[2].name, assets[4].name, assets[3].name, assets[3].name, undefined])
+      same('package detection: APPIMAGE env, Debian and Fedora os-release', [
+        detectUpdateTarget('linux', 'x64', { APPIMAGE: '/home/u/Bridge.AppImage' }, '').packageType,
+        detectUpdateTarget('linux', 'x64', {}, 'ID=ubuntu\nID_LIKE=debian').packageType,
+        detectUpdateTarget('linux', 'x64', {}, 'ID=fedora').packageType,
+        detectUpdateTarget('linux', 'x64', {}, 'ID=arch').packageType,
+        detectUpdateTarget('win32', 'x64', {}, '').packageType
+      ], ['appimage', 'deb', 'rpm', 'unknown', 'windows'])
+      const hash = 'a'.repeat(64)
+      same('SHA256SUMS parsing', [
+        parseSha256Sums(`${hash}  Vahid-VPN-Bridge-Private-0.13.0-linux-amd64.deb\n${'b'.repeat(64)} *other.rpm`, 'Vahid-VPN-Bridge-Private-0.13.0-linux-amd64.deb'),
+        parseSha256Sums(`${hash}  other.deb`, 'missing.deb')
+      ], [hash, undefined])
+      const snooze = makeSnooze('0.13.0', 1000)
+      same('Later snoozes that version for a day, a newer one prompts again', [
+        isSnoozed(snooze, '0.13.0', 1000 + UPDATE_SNOOZE_MS - 1),
+        isSnoozed(snooze, '0.13.0', 1000 + UPDATE_SNOOZE_MS),
+        isSnoozed(snooze, '0.13.1', 1000)
+      ], [true, false, false])
+      same('short notes strip markdown and cap length', [shortNotes('# Title\n\n- **Fast** [link](https://x.example)'), shortNotes('x'.repeat(400)).length <= 280], ['Title\nFast link', true])
+      const appDir = join(dir, 'appimage')
+      const { mkdirSync: mk } = await import('node:fs')
+      mk(appDir, { recursive: true })
+      writeFileSync(join(appDir, 'Bridge.AppImage'), 'old')
+      writeFileSync(join(appDir, 'new.AppImage'), 'new')
+      replaceAppImage(join(appDir, 'new.AppImage'), join(appDir, 'Bridge.AppImage'))
+      same('AppImage replacement swaps the file and leaves no backup', [readFileSync(join(appDir, 'Bridge.AppImage'), 'utf8')], ['new'])
+    }
+    {
+      // Remote startup popup: parse/sanitize, frequency, dismiss, targeting.
+      const cfg = parseRemoteConfig({
+        channel_url: 'https://t.me/fcsignal_crypto',
+        announcement: {
+          id: 7, version: '2', enabled: true, title: 'سلام', body: 'متن', image_url: 'https://example.com/a.png',
+          primary_text: 'باز کن', primary_url: 'tg://resolve?domain=fcsignal_crypto', secondary_text: 'بد', secondary_url: 'javascript:alert(1)',
+          frequency: 'daily', target_platforms: ['windows', 'linux'], min_version: '0.12.0', max_version: '0.13.0',
+          starts_at: '2026-12-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z', updated_at: '2026-12-21T00:00:00Z'
+        }
+      })
+      const a = cfg.announcement!
+      same('remote config parses and sanitizes button/image URLs', [cfg.channelUrl, a.id, a.version, a.primaryUrl, a.secondaryUrl, a.imageUrl, a.frequency], ['https://t.me/fcsignal_crypto', 7, '2', 'tg://resolve?domain=fcsignal_crypto', undefined, 'https://example.com/a.png', 'daily'])
+      same('popup URLs: https/tg only, no credentials', [
+        sanitizePopupUrl('https://t.me/x'), sanitizePopupUrl('http://example.com'), sanitizePopupUrl('file:///etc/passwd'),
+        sanitizePopupUrl('https://user:pass@example.com'), sanitizePopupUrl('tg://resolve?domain=x')
+      ], ['https://t.me/x', undefined, undefined, undefined, 'tg://resolve?domain=x'])
+      same('broken remote config falls back to bundled channel, no popup', parseRemoteConfig({ channel_url: 'http://evil.example', announcement: { title: 'x' } }), { channelUrl: 'https://t.me/fcsignal_crypto', announcement: null })
+      const now = Date.parse('2026-12-21T10:00:00Z')
+      const ctx = { platform: 'win32', appVersion: '0.12.2', now }
+      same('targeting: platform, version range and window', [
+        shouldShowAnnouncement(a, ctx),
+        shouldShowAnnouncement(a, { ...ctx, platform: 'darwin' }),
+        shouldShowAnnouncement(a, { ...ctx, appVersion: '0.11.0' }),
+        shouldShowAnnouncement(a, { ...ctx, appVersion: '0.14.0' }),
+        shouldShowAnnouncement(a, { ...ctx, now: Date.parse('2026-11-01T00:00:00Z') }),
+        shouldShowAnnouncement(a, { ...ctx, now: Date.parse('2027-02-01T00:00:00Z') }),
+        shouldShowAnnouncement({ ...a, enabled: false }, ctx),
+        shouldShowAnnouncement({ ...a, targetPlatforms: [] }, { ...ctx, platform: 'darwin' })
+      ], [true, false, false, false, false, false, false, true])
+      same('frequency: once sticks to dismissal, daily waits a day, every_launch returns next launch', [
+        shouldShowAnnouncement({ ...a, frequency: 'once' }, { ...ctx, seen: { dismissedAt: now - 1000 } }),
+        shouldShowAnnouncement({ ...a, frequency: 'once' }, { ...ctx, seen: { shownAt: now - 1000 } }),
+        shouldShowAnnouncement(a, { ...ctx, seen: { shownAt: now - 3600_000 } }),
+        shouldShowAnnouncement(a, { ...ctx, seen: { dismissedAt: now - 25 * 3600_000 } }),
+        shouldShowAnnouncement({ ...a, frequency: 'every_launch' }, { ...ctx, seen: { dismissedAt: now - 1000 } }),
+        shouldShowAnnouncement({ ...a, frequency: 'every_launch' }, { ...ctx, dismissedThisLaunch: true })
+      ], [false, true, false, true, true, false])
+      same('dismissal identity includes version', [announcementKey(a), announcementKey({ id: 7 })], ['7@2', '7@'])
     }
     same('two of your own servers, not the same one twice', [canNest({ kind: 'server', serverId: 'a' }, { kind: 'server', serverId: 'b' }), canNest({ kind: 'server', serverId: 'a' }, { kind: 'server', serverId: 'a' })], [true, false])
     const sites = (n: number): WayTry['sites'] => [0, 1, 2, 3, 4].map((i) => ({ name: String(i), state: i < n ? 'ok' : 'dead' }))

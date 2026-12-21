@@ -22,6 +22,7 @@ const api: BridgeApi = {
   setServerEngine: invoke('setServerEngine'),
   addWarpServer: invoke('addWarpServer'),
   setWarpMethod: invoke('setWarpMethod'),
+  updateWarpConfig: invoke('updateWarpConfig'),
   findWarpConfigs: invoke('findWarpConfigs'),
   diagnoseWarp: invoke('diagnoseWarp'),
   stopWarpDiagnosis: invoke('stopWarpDiagnosis'),
@@ -104,6 +105,10 @@ const api: BridgeApi = {
   accountLogout: invoke('accountLogout'),
   accountRefresh: invoke('accountRefresh'),
   accountDismissAnnouncement: invoke('accountDismissAnnouncement'),
+  getRemoteConfig: invoke('getRemoteConfig'),
+  onRemoteConfig: subscribe('remoteConfig'),
+  dismissRemoteAnnouncement: invoke('dismissRemoteAnnouncement'),
+  openExternal: invoke('openExternal'),
   onAccount: subscribe('account'),
   onState: subscribe('state'),
   onStatus: subscribe('status'),
@@ -113,6 +118,7 @@ const api: BridgeApi = {
   getUpdate: invoke('getUpdate'),
   checkUpdate: invoke('checkUpdate'),
   installUpdate: invoke('installUpdate'),
+  snoozeUpdate: invoke('snoozeUpdate'),
   openUpdatePage: invoke('openUpdatePage'),
   onUpdate: subscribe('update')
 } as BridgeApi

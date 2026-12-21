@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactElement, type React
 import { ArrowDown, ArrowUp, Download, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { AppWindow, GearSix, Gauge, GlobeHemisphereWest, Scroll, SquaresFour, UserCircle, type Icon as PhosphorIcon } from '@phosphor-icons/react'
 import { toast } from 'sonner'
-import type { AccountInfo, AppState, CoreStatus, LogLine, TrafficStats, UpdateStatus } from '../../shared/types'
+import type { AccountInfo, AppState, CoreStatus, LogLine, RemoteConfigInfo, TrafficStats, UpdateStatus } from '../../shared/types'
 import { errorMessage, speed } from './format'
 import { cn } from '@/lib/utils'
 import { isRtl, setLanguage, t } from './i18n'
@@ -161,6 +161,7 @@ export function App() {
     channelUrl: 'https://t.me/fcsignal_crypto',
     announcement: null
   })
+  const [remote, setRemote] = useState<RemoteConfigInfo>({ channelUrl: 'https://t.me/fcsignal_crypto', announcement: null })
 
   useEffect(() => {
     void api.getState().then(setState)
@@ -168,6 +169,7 @@ export function App() {
     void api.getLogs().then(setLogs)
     void api.getUpdate().then(setUpdate)
     void api.accountGet().then(setAccount).catch(() => undefined)
+    void api.getRemoteConfig().then(setRemote).catch(() => undefined)
     const offs = [
       api.onState(setState),
       api.onStatus((s) => {
@@ -186,7 +188,8 @@ export function App() {
         void api.getLogs().then(setLogs)
       }),
       api.onUpdate(setUpdate),
-      api.onAccount(setAccount)
+      api.onAccount(setAccount),
+      api.onRemoteConfig(setRemote)
     ]
     return () => offs.forEach((off) => off())
   }, [])
@@ -354,7 +357,13 @@ export function App() {
       </div>
       <Toaster />
       <TelegramInvite channelUrl={account.channelUrl} />
-      <AnnouncementDialog account={account} dismiss={(id) => void run(() => api.accountDismissAnnouncement(id))} />
+      <AnnouncementDialog
+        account={account}
+        remote={remote.announcement}
+        dismiss={(id) => void run(() => api.accountDismissAnnouncement(id))}
+        dismissRemote={(a) => void run(() => api.dismissRemoteAnnouncement(a.id, a.version))}
+        open={(url) => void run(() => api.openExternal(url))}
+      />
     </TooltipProvider>
   )
 }
@@ -363,6 +372,8 @@ export function App() {
 function UpdateCard({ update, run, collapsed }: { update: UpdateStatus; run: PageProps['run']; collapsed: boolean }) {
   const u = update.update
   if (!u || !['available', 'downloading', 'installing'].includes(update.state)) return null
+  // "Later" hides the prompt; Settings still shows the update and a manual check brings it back.
+  if (update.snoozed && update.state === 'available') return null
   const pct = Math.round((update.progress ?? 0) * 100)
   if (collapsed) {
     const busy = update.state !== 'available'
@@ -392,10 +403,17 @@ function UpdateCard({ update, run, collapsed }: { update: UpdateStatus; run: Pag
           {t('What\'s new')}
         </button>
       </div>
+      {u.notes && update.state === 'available' && <div className="text-muted-foreground mt-1.5 line-clamp-4 whitespace-pre-line">{u.notes}</div>}
+      {update.note && <div className="text-muted-foreground mt-1.5">{t(update.note)}</div>}
       {update.state === 'available' ? (
-        <Button size="sm" className="mt-2.5 w-full" onClick={() => run(() => api.installUpdate())}>
-          {t('Install and restart')}
-        </Button>
+        <div className="mt-2.5 flex gap-2">
+          <Button size="sm" className="flex-1" onClick={() => run(() => api.installUpdate())}>
+            {u.packageType === 'windows' || !u.packageType ? t('Install and restart') : t('Download and update')}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => run(() => api.snoozeUpdate())}>
+            {t('Later')}
+          </Button>
+        </div>
       ) : (
         <>
           <Progress value={pct} className="mt-2.5" />

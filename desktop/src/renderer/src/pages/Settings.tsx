@@ -260,16 +260,24 @@ export function SettingsPage({ state, status, update, account, run }: PageProps)
           </CardHeader>
           <CardContent className="divide-y">
             <Row title={`Vahid VPN Bridge Private ${update.current}`} description={updateText(update)}>
-              {update.state === 'available' || (update.state === 'error' && update.update) ? (
-                <Button size="sm" onClick={() => run(() => api.installUpdate())}>
-                  {t('Install')}{" "}{update.update!.version}
-                </Button>
-              ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                {(update.state === 'available' || (update.state === 'error' && update.update)) && (
+                  <>
+                    <Button size="sm" onClick={() => run(() => api.installUpdate())}>
+                      {t('Download and update')}{" "}{update.update!.version}
+                    </Button>
+                    {update.state === 'available' && !update.snoozed && (
+                      <Button variant="ghost" size="sm" onClick={() => run(() => api.snoozeUpdate())}>
+                        {t('Later')}
+                      </Button>
+                    )}
+                  </>
+                )}
                 <Button variant="outline" size="sm" disabled={['checking', 'downloading', 'installing'].includes(update.state)} onClick={() => run(() => api.checkUpdate())}>
                   {update.state === 'checking' && <LoaderCircle className="animate-spin" />}
                   {t('Check for updates')}
                 </Button>
-              )}
+              </div>
             </Row>
             <Row title={'سازنده: وحید غیبی'} description={'Vahid VPN Bridge خصوصی ساخته‌ی وحید غیبی است. سایت سازنده: vahidgheiby.ir'}>
               <Button variant="outline" size="sm" onClick={openCreatorSite}>vahidgheiby.ir</Button>
@@ -324,7 +332,7 @@ function updateText(u: UpdateStatus): string {
     case 'latest':
       return t('You have the latest version (checked {when}).', { when: u.checkedAt ? ago(u.checkedAt) : t('just now') })
     case 'available':
-      return t('Bridge {version} is available. Installing closes Bridge for a moment and opens it again; your servers and settings stay.', { version: u.update!.version })
+      return [t('Version {version} is available on GitHub. Your servers and settings stay.', { version: u.update!.version }), u.update!.notes, u.note ? t(u.note) : ''].filter(Boolean).join(' ')
     case 'downloading':
       return t('Downloading Bridge {version}… {pct}%', { version: u.update!.version, pct: Math.round((u.progress ?? 0) * 100) })
     case 'installing':

@@ -44,7 +44,7 @@ export function createMockBridge(): BridgeApi {
     state: 'latest',
     current: '0.7.9',
     checkedAt: Date.now(),
-    update: { version: '0.8.0', title: 'Bridge 0.8.0', notes: '', pageUrl: 'https://github.com/m4hdisa/Bridge-app/releases', installerUrl: 'https://example.com/Bridge.Setup.0.8.0.exe' }
+    update: { version: '0.13.0', title: 'Vahid VPN Bridge 0.13.0', notes: 'نمونه‌ی یادداشت نسخه', pageUrl: 'https://github.com/vahidgh1366/vahid-vpn/releases/latest', installerUrl: 'https://example.com/Vahid-VPN-Bridge-Private-Setup-0.13.0-windows-x64.exe', assetName: 'Vahid-VPN-Bridge-Private-Setup-0.13.0-windows-x64.exe', packageType: 'windows' }
   }
   const setUpdate = (u: UpdateStatus) => {
     update = u
@@ -196,13 +196,23 @@ export function createMockBridge(): BridgeApi {
     },
     setWarpMethod: async (id, method) => {
       const s = state.servers.find((x) => x.id === id)
-      if (s) s.warp = { method }
+      if (s) s.warp = { ...s.warp, method }
+      emitState()
+    },
+    updateWarpConfig: async (id, patch) => {
+      const s = state.servers.find((x) => x.id === id)
+      if (s?.warp) {
+        s.name = patch.name
+        s.server = patch.peer.replace(/:\d+$/, '')
+        s.port = Number(patch.peer.split(':').pop()) || 0
+        s.warp = { ...s.warp, method: patch.method, peer: patch.peer, sni: patch.sni, scan: patch.scan, ipVersion: patch.ipVersion }
+      }
       emitState()
     },
     findWarpConfigs: async () => {
       await new Promise((r) => setTimeout(r, 2500))
       const base = { protocol: 'warp' as const, port: 443, outbound: { type: 'warp' as const }, engine: 'aether' as const }
-      state.servers = state.servers.filter((s) => !s.warp?.peer)
+      state.servers = state.servers.filter((s) => !s.warp?.peer || s.warp.shared || s.warp.seeded)
       const at = state.servers.findIndex((s) => s.engine === 'aether') + 1
       state.servers.splice(
         at,
@@ -796,6 +806,10 @@ export function createMockBridge(): BridgeApi {
     },
     accountRefresh: async () => { await wait(600); return setAccount({ ...account, lastSyncAt: Date.now() }) },
     accountDismissAnnouncement: async () => setAccount({ ...account, announcement: null }),
+    getRemoteConfig: async () => ({ channelUrl: 'https://t.me/fcsignal_crypto', announcement: null }),
+    onRemoteConfig: () => () => undefined,
+    dismissRemoteAnnouncement: async () => ({ channelUrl: 'https://t.me/fcsignal_crypto', announcement: null }),
+    openExternal: async () => undefined,
     onAccount: sub(listeners.account),
     onState: sub(listeners.state),
     onStatus: sub(listeners.status),
@@ -815,6 +829,7 @@ export function createMockBridge(): BridgeApi {
       }
       setUpdate({ ...update, state: 'installing', progress: 1 })
     },
+    snoozeUpdate: async () => setUpdate({ ...update, snoozed: true }),
     openUpdatePage: async () => undefined,
     onUpdate: sub(listeners.update)
   }

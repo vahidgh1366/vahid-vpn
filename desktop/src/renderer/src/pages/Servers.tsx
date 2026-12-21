@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { Check, ChevronDown, ChevronRight, ClipboardPaste, Copy, Ellipsis, FileText, KeyRound, Link2, LoaderCircle, Plus, RefreshCw, Repeat, Share2, Trash2, TriangleAlert, X, Zap } from 'lucide-react'
-import { PSIPHON_REGIONS, WARP_FIREFOX, WARP_FULL_SPEED_REGIONS, WARP_METHODS, warpFullSpeedRegion, type AppState, type FirefoxAccount, type FirefoxInfo, type FirefoxSignIn, type ImportResult, type ServerProfile, type Subscription } from '../../../shared/types'
+import { Check, ChevronDown, ChevronRight, ClipboardPaste, Copy, Ellipsis, FileText, KeyRound, Link2, LoaderCircle, Pencil, Plus, RefreshCw, Repeat, Share2, Trash2, TriangleAlert, X, Zap } from 'lucide-react'
+import { PSIPHON_REGIONS, WARP_FIREFOX, WARP_FULL_SPEED_REGIONS, WARP_METHODS, warpFullSpeedRegion, type AppState, type FirefoxAccount, type FirefoxInfo, type FirefoxSignIn, type ImportResult, type ServerProfile, type Subscription, type WarpIpVersion, type WarpMethod, type WarpScan } from '../../../shared/types'
 import { api, type PageProps } from '../App'
 import { ago, bytes } from '../format'
 import { cn } from '@/lib/utils'
@@ -711,6 +711,7 @@ function WarpConfigRow({ server: s, selected, psiphon, run }: { server: ServerPr
   const w = s.warp!
   const label = WARP_METHODS.find((m) => m.id === w.method)?.label ?? t('Auto')
   const { sharing, share } = useWarpShare(s.id, run)
+  const [editing, setEditing] = useState(false)
   const pick = () => !selected && run(() => api.selectServer(s.id))
   return (
     <div
@@ -729,10 +730,13 @@ function WarpConfigRow({ server: s, selected, psiphon, run }: { server: ServerPr
       <CloudflareMark />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-2 truncate text-sm font-medium">
-          {t(label)}
+          {w.seeded || w.shared ? s.name : t(label)}
+          {w.seeded && <Badge variant="secondary">{t('Default')}</Badge>}
           {w.shared && <Badge variant="secondary">{t('Received')}</Badge>}
         </span>
-        <span className="text-muted-foreground truncate font-mono text-xs">{w.peer}</span>
+        <span className="text-muted-foreground truncate font-mono text-xs">
+          {w.seeded || w.shared ? `${t(label)} · ${w.peer}` : w.peer}
+        </span>
       </div>
       {w.downMbps !== undefined && (
         <Tooltip>
@@ -773,6 +777,23 @@ function WarpConfigRow({ server: s, selected, psiphon, run }: { server: ServerPr
           <Button
             variant="ghost"
             size="icon-sm"
+            aria-label={t('Edit config')}
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            onClick={(e) => {
+              e.stopPropagation()
+              setEditing(true)
+            }}
+          >
+            <Pencil />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{t('Edit config')}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
             disabled={sharing}
             aria-label={t('Share with someone')}
             className={cn(!sharing && 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100')}
@@ -797,7 +818,117 @@ function WarpConfigRow({ server: s, selected, psiphon, run }: { server: ServerPr
       >
         <Trash2 />
       </Button>
+      {editing && <WarpConfigEdit server={s} run={run} onClose={() => setEditing(false)} />}
     </div>
+  )
+}
+
+/** Editing a saved WARP/Aether config: every field, the seeded All/Hamrah included. Saved to disk at once, so it survives reopening. */
+function WarpConfigEdit({ server: s, run, onClose }: { server: ServerProfile; run: PageProps['run']; onClose: () => void }) {
+  const w = s.warp!
+  const [name, setName] = useState(s.name)
+  const [peer, setPeer] = useState(w.peer ?? '')
+  const [method, setMethod] = useState<WarpMethod>(WARP_METHODS.some((m) => m.id === w.method) ? (w.method as WarpMethod) : 'h3')
+  const [sni, setSni] = useState(w.sni ?? '')
+  const [scan, setScan] = useState<string>(w.scan ?? 'default')
+  const [ip, setIp] = useState<string>(w.ipVersion ?? 'default')
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    setSaving(true)
+    let ok = false
+    await run(
+      () =>
+        api.updateWarpConfig(s.id, {
+          name: name.trim(),
+          peer: peer.trim(),
+          method,
+          sni: sni.trim() || undefined,
+          scan: scan === 'default' ? undefined : (scan as WarpScan),
+          ipVersion: ip === 'default' ? undefined : (ip as WarpIpVersion)
+        }),
+      () => ((ok = true), t('Config saved'))
+    )
+    setSaving(false)
+    if (ok) onClose()
+  }
+  const field = (label: string, control: ReactNode) => (
+    <div className="flex flex-col gap-1.5">
+      <Label>{label}</Label>
+      {control}
+    </div>
+  )
+  const select = (value: string, set: (v: string) => void, options: [string, string][], label: string) => (
+    <Select value={value} onValueChange={set}>
+      <SelectTrigger className="w-full" aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map(([v, text]) => (
+          <SelectItem key={v} value={v}>
+            {text}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent onClick={(e) => e.stopPropagation()}>
+        <DialogHeader>
+          <DialogTitle>{t('Edit config')}</DialogTitle>
+          <DialogDescription>{t('A saved Free WARP config. Changes are saved at once and stay after reopening Bridge.')}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-3">
+          {field(t('Name'), <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus />)}
+          {field(
+            t('Gateway'),
+            <Input dir="ltr" className="font-mono text-xs" value={peer} onChange={(e) => setPeer(e.target.value)} placeholder="[2606:4700:103::1]:443" spellCheck={false} />
+          )}
+          {field(
+            t('Method'),
+            select(
+              method,
+              (v) => setMethod(v as WarpMethod),
+              WARP_METHODS.map((m) => [m.id, t(m.label)] as [string, string]),
+              t('Method')
+            )
+          )}
+          {field(
+            t('Server name (SNI)'),
+            <Input dir="ltr" className="font-mono text-xs" value={sni} onChange={(e) => setSni(e.target.value)} placeholder="www.chess.com" spellCheck={false} />
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            {field(
+              t('Scan mode'),
+              select(scan, setScan, [['default', t('Default')], ...(['turbo', 'balanced', 'thorough', 'verified', 'ironclad'] as const).map((v) => [v, v] as [string, string])], t('Scan mode'))
+            )}
+            {field(
+              t('IP version'),
+              select(
+                ip,
+                setIp,
+                [
+                  ['default', t('Default')],
+                  ['both', t('Both IPv4 and IPv6')],
+                  ['ipv4', 'IPv4'],
+                  ['ipv6', 'IPv6']
+                ],
+                t('IP version')
+              )
+            )}
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button disabled={saving || !name.trim() || !peer.trim()} onClick={save}>
+            {saving && <LoaderCircle className="animate-spin" />}
+            {t('Save')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -993,7 +1124,7 @@ function cityOf(l: { code: string; name: string; city?: string }): string | unde
 }
 
 /**
- * Firefox VPN: Mozilla's free proxies, through Arman VPN's core that ships with Bridge. Each Mozilla
+ * Firefox VPN: Mozilla's free proxies, through the License Vahid Mozilla core that ships with Bridge. Each Mozilla
  * account the user signs in with has its own monthly data; the core moves on to the next when one runs out.
  */
 function FirefoxRow({ server: s, selectedId, connected, tested, open, run }: { server?: ServerProfile; selectedId?: string; connected: boolean; tested?: WayTry; open: OpenWay; run: PageProps['run'] }) {
@@ -1059,6 +1190,7 @@ function FirefoxRow({ server: s, selectedId, connected, tested, open, run }: { s
       }
       useLabel={ready ? undefined : t('Sign in')}
     >
+          <p className="text-muted-foreground text-xs">License Vahid Mozilla</p>
           {!s && (
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-muted-foreground text-xs leading-relaxed">{'برای Firefox VPN حساب رایگان موزیلا لازم است؛ ورود داخل برنامه است.'}</p>

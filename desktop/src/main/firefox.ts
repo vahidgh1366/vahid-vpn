@@ -1,7 +1,7 @@
-// Firefox VPN: Mozilla's free proxies (the VPN built into Firefox), reached through Arman VPN's core
-// (github.com/armanlife/arman-vpn-client, GPL-3.0). Bridge ships arman-vpn-core.exe renamed to
+// Firefox VPN: Mozilla's free proxies (the VPN built into Firefox), reached through the License Vahid Mozilla core
+// (github.com/armanlife/arman-vpn-client, GPL-3.0). Bridge ships that core renamed to
 // bridge-fox.exe, otherwise unmodified, runs it as a separate program, drives it through its local
-// control API (core/doc/DASHBOARD.md), and points sing-box at the SOCKS5 port it opens. The user signs in with their own Mozilla account; Arman keeps
+// control API (core/doc/DASHBOARD.md), and points sing-box at the SOCKS5 port it opens. The user signs in with their own Mozilla account; the core keeps
 // the account in Bridge's own folder for it. Not made, owned, sponsored or endorsed by Mozilla.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -224,7 +224,7 @@ export class FirefoxVpn {
 
   /**
    * Measures each location's real delay. Connected through Firefox VPN, the core measures through
-   * its tunnel; otherwise it gets a pass of its own with the signed-in account (Arman 1.0.22,
+   * its tunnel; otherwise it gets a pass of its own with the signed-in account (core 1.0.22,
    * Daemon.PingAll), so no connection is needed. Takes up to two minutes; a measurement already
    * running is shared. `fresh` also measures locations that were slow lately (the button).
    */

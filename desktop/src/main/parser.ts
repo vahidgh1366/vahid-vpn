@@ -2,7 +2,7 @@
 // into sing-box outbound objects.
 import { randomUUID } from 'node:crypto'
 import { linksFromConfigFile } from './configfile'
-import { WARP_SHARE_SCHEME, warpServerFromLink } from './warp'
+import { aetherServerFromLink, WARP_SHARE_SCHEME, warpServerFromLink } from './warp'
 import { linkToXray, xrayServer, type XrayOutbound } from './xray'
 import type { Outbound, Protocol, ServerProfile } from '../shared/types'
 
@@ -83,6 +83,7 @@ export function describeLink(link: string): { name: string; kind: string } {
  */
 export function parseLink(link: string): ServerProfile {
   if (link.startsWith(WARP_SHARE_SCHEME)) return warpServerFromLink(link)
+  if (/^aether:\/\//i.test(link)) return aetherServerFromLink(link)
   let xray: XrayOutbound | undefined
   let xrayError: unknown
   try {

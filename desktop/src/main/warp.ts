@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { deflateRawSync, inflateRawSync } from 'node:zlib'
 import type { HelloStyle } from './hello'
-import { WARP_METHODS, type ServerProfile, type WarpFastWay, type WarpFirefox, type WarpFound, type WarpMethod, type WarpOptions, type WarpSpeedTry } from '../shared/types'
+import { WARP_METHODS, type ServerProfile, type WarpConfigPatch, type WarpFastWay, type WarpFirefox, type WarpFound, type WarpIpVersion, type WarpMethod, type WarpOptions, type WarpScan, type WarpSpeedTry } from '../shared/types'
 
 /** Name of the identity file Aether keeps beside `--config` (its WARP account); keep it, or Cloudflare rate-limits new sign-ups. */
 export const WARP_IDENTITY_FILE = 'aether-masque.toml'
@@ -72,7 +72,7 @@ export function isWarpConfig(s: ServerProfile): boolean {
 }
 
 /** Only these Cloudflare ranges can be a WARP gateway; a share link can't point Bridge anywhere else. */
-function isWarpGateway(peer: string): boolean {
+export function isWarpGateway(peer: string): boolean {
   const v4 = peer.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})$/)
   if (v4) {
     const [a, b, c, d, port] = v4.slice(1).map(Number)
@@ -103,6 +103,9 @@ export function warpShareLink(warp: WarpOptions, identity: string, name: string)
   const query = new URLSearchParams({ m: warp.method })
   if (warp.peer) query.set('p', warp.peer)
   if (warp.exit) query.set('x', warp.exit)
+  if (warp.sni) query.set('sni', warp.sni)
+  if (warp.scan) query.set('scan', warp.scan)
+  if (warp.ipVersion) query.set('ip', warp.ipVersion)
   query.set('a', deflateRawSync(identity).toString('base64url'))
   return `${WARP_SHARE_SCHEME}?${query}#${encodeURIComponent(name)}`
 }
@@ -124,6 +127,10 @@ export function parseWarpShareLink(link: string): ParsedWarpLink {
   if (peer && !isWarpGateway(peer)) throw new Error('This WARP link points at an address outside Cloudflare WARP')
   const exit = query.get('x') || undefined
   if (exit && !/^[A-Z]{2}$/.test(exit)) throw new Error('This WARP link names an unknown exit country')
+  const sni = query.get('sni') || undefined
+  if (sni && !isHostName(sni)) throw new Error('This WARP link names an unknown server name')
+  const scan = parseWarpScan(query.get('scan'))
+  const ipVersion = parseWarpIp(query.get('ip'))
   let identity: string
   try {
     identity = inflateRawSync(Buffer.from(query.get('a') || '', 'base64url'), { maxOutputLength: MAX_IDENTITY_BYTES }).toString('utf8')
@@ -137,7 +144,7 @@ export function parseWarpShareLink(link: string): ParsedWarpLink {
   } catch {
     // A broken name doesn't make the config unusable.
   }
-  return { warp: { method, peer, exit, shared: true }, identity, name: name.slice(0, 80) }
+  return { warp: { method, peer, exit, sni, scan, ipVersion, shared: true }, identity, name: name.slice(0, 80) }
 }
 
 /** The server a share link gives: a WARP config whose account travels in `link`. */
@@ -151,6 +158,170 @@ export function warpServerFromLink(link: string): ServerProfile {
     link,
     warp
   }
+}
+
+export const WARP_SCANS: WarpScan[] = ['turbo', 'balanced', 'thorough', 'verified', 'ironclad']
+
+/** A scan mode from a link, or undefined when the link names none. Throws on an unknown one. */
+export function parseWarpScan(value: string | null | undefined): WarpScan | undefined {
+  if (!value) return undefined
+  const scan = value.toLowerCase() as WarpScan
+  if (!WARP_SCANS.includes(scan)) throw new Error(`This Aether link names an unknown scan mode (${value})`)
+  return scan
+}
+
+/** An IP-family choice from a link (both/ipv4/ipv6, also v4/v6/4/6), or undefined. Throws on an unknown one. */
+export function parseWarpIp(value: string | null | undefined): WarpIpVersion | undefined {
+  if (!value) return undefined
+  const ip = value.toLowerCase()
+  if (ip === 'both' || ip === 'dual') return 'both'
+  if (ip === 'ipv4' || ip === 'v4' || ip === '4') return 'ipv4'
+  if (ip === 'ipv6' || ip === 'v6' || ip === '6') return 'ipv6'
+  throw new Error(`This Aether link names an unknown IP version (${value})`)
+}
+
+/**
+ * An external aether:// link, as the Android app shares them:
+ *   aether://[2606:4700:103::1]:443?protocol=masque&scan=balanced&ip=both&transport=h3&sni=www.chess.com#All%2FHamrah
+ * Desktop has no independent Aether profile, so it becomes a Free WARP config (engine "aether")
+ * on that gateway, with the link's method, server name, scan mode and IP family kept in
+ * WarpOptions and passed to the Aether core (see warpArgs). The gateway must be Cloudflare
+ * WARP's, like a share link's: an aether:// link can't point Bridge anywhere else. It carries
+ * no account; the user's own WARP account is used, as for a found config.
+ */
+export function parseAetherLink(link: string): { warp: WarpOptions; name: string; peer: string } {
+  let url: URL
+  try {
+    url = new URL(link)
+  } catch {
+    throw new Error('This Aether link is damaged')
+  }
+  if (url.protocol !== 'aether:') throw new Error('Not an Aether link')
+  if (url.username || url.password) throw new Error('This Aether link carries credentials, which Bridge does not accept')
+  const host = url.hostname.replace(/^\[|\]$/g, '')
+  const port = Number(url.port) || 443
+  const peer = host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`
+  if (!isWarpGateway(peer)) throw new Error('This Aether link points at an address outside Cloudflare WARP')
+  const q = url.searchParams
+  const protocol = (q.get('protocol') || 'masque').toLowerCase()
+  const transport = (q.get('transport') || '').toLowerCase()
+  if (transport && transport !== 'h2' && transport !== 'h3') throw new Error(`This Aether link names an unknown transport (${transport})`)
+  const method: WarpMethod =
+    protocol === 'masque'
+      ? transport === 'h2'
+        ? 'h2'
+        : 'h3'
+      : protocol === 'wg' || protocol === 'wireguard' || protocol === 'warp'
+        ? 'wireguard'
+        : protocol === 'gool'
+          ? transport === 'h3'
+            ? 'gool-h3'
+            : 'gool'
+          : protocol === 'mim'
+            ? transport === 'h3'
+              ? 'mim'
+              : 'mim-h2'
+            : (() => {
+                throw new Error(`This Aether link names an unknown protocol (${protocol})`)
+              })()
+  const sni = q.get('sni') || undefined
+  if (sni && !isHostName(sni)) throw new Error('This Aether link names an unknown server name')
+  let name = ''
+  try {
+    name = decodeURIComponent(url.hash.replace(/^#/, ''))
+  } catch {
+    // A broken name doesn't make the config unusable.
+  }
+  return { warp: { method, peer, sni, scan: parseWarpScan(q.get('scan')), ipVersion: parseWarpIp(q.get('ip')) }, name: name.slice(0, 80), peer }
+}
+
+/** The server an aether:// link gives: a saved Free WARP config, named by the link. */
+export function aetherServerFromLink(link: string): ServerProfile {
+  const { warp, name, peer } = parseAetherLink(link)
+  return {
+    ...newWarpServer(),
+    name: name || `Free WARP · ${warpLabel(warp.method as WarpMethod)}`,
+    server: peer.replace(/:\d+$/, ''),
+    port: Number(peer.split(':').pop()) || 0,
+    link,
+    warp
+  }
+}
+
+/** The default config seeded once on fresh install and upgrade (the one tested on Android 0.12.1). No account or subscription in it. */
+export const DEFAULT_AETHER_LINK = 'aether://[2606:4700:103::1]:443?protocol=masque&scan=balanced&ip=both&transport=h3&sni=www.chess.com#All%2FHamrah'
+
+export function newDefaultAetherServer(): ServerProfile {
+  const server = aetherServerFromLink(DEFAULT_AETHER_LINK)
+  server.warp = { ...server.warp!, seeded: true }
+  return server
+}
+
+/** The aether:// link for a config's current fields (the inverse of parseAetherLink). */
+export function aetherLinkFor(warp: WarpOptions, name: string): string {
+  const [protocol, transport] =
+    warp.method === 'wireguard'
+      ? ['wg', '']
+      : warp.method === 'gool'
+        ? ['gool', 'h2']
+        : warp.method === 'gool-h3'
+          ? ['gool', 'h3']
+          : warp.method === 'mim-h2'
+            ? ['mim', 'h2']
+            : warp.method === 'mim'
+              ? ['mim', 'h3']
+              : ['masque', warp.method === 'h3' || warp.method === 'h3-ipv6' ? 'h3' : 'h2']
+  const q = new URLSearchParams({ protocol })
+  if (warp.scan) q.set('scan', warp.scan)
+  if (warp.ipVersion) q.set('ip', warp.ipVersion)
+  if (transport) q.set('transport', transport)
+  if (warp.sni) q.set('sni', warp.sni)
+  return `aether://${warp.peer}?${q}#${encodeURIComponent(name)}`
+}
+
+/**
+ * Applies an edit to a saved WARP/Aether config in place, validating every field the way the
+ * link parser does. The seeded default is edited exactly like a user's own config: `seeded`
+ * stays set (so "Find configs" and fallback scans still leave it alone), and its link is
+ * rewritten to match. A received config keeps its link, which carries its account.
+ */
+export function applyWarpConfigPatch(server: ServerProfile, patch: WarpConfigPatch): void {
+  if (!isWarpConfig(server)) throw new Error('Not a saved WARP config')
+  const name = String(patch?.name ?? '').trim().slice(0, 80)
+  if (!name) throw new Error('Give the config a name')
+  const peer = String(patch?.peer ?? '').trim()
+  if (!isWarpGateway(peer)) throw new Error('The gateway must be a Cloudflare WARP address, like [2606:4700:103::1]:443')
+  if (!WARP_METHODS.some((m) => m.id === patch?.method)) throw new Error('Unknown WARP method')
+  const sni = patch.sni?.trim() || undefined
+  if (sni && !isHostName(sni)) throw new Error('The server name must be a host name, like www.chess.com')
+  const scan = parseWarpScan(patch.scan)
+  const ipVersion = parseWarpIp(patch.ipVersion)
+  server.name = name
+  server.server = peer.replace(/:\d+$/, '')
+  server.port = Number(peer.split(':').pop()) || 0
+  server.warp = { ...server.warp!, method: patch.method, peer, sni, scan, ipVersion }
+  if (!server.warp.shared) server.link = aetherLinkFor(server.warp, name)
+}
+
+/** Two WARP configs are the same config when method, gateway, server name, scan and IP family all match (name and account aside). */
+export function sameWarpConfig(a: ServerProfile, b: ServerProfile): boolean {
+  if (!isWarp(a) || !isWarp(b) || !a.warp?.peer || !b.warp?.peer) return false
+  const key = (s: ServerProfile) => [s.warp!.method, s.warp!.peer!.toLowerCase(), s.warp!.sni?.toLowerCase() ?? '', s.warp!.scan ?? '', s.warp!.ipVersion ?? ''].join('|')
+  return key(a) === key(b)
+}
+
+/**
+ * Seeds the default All/Hamrah config into `servers` (in place, beside the plain Free WARP
+ * entry when there is one) unless an equivalent config is already there. Returns the seeded
+ * server, or undefined when an equivalent already existed. Callers gate this on a once-only
+ * flag, so deleting the config never brings it back.
+ */
+export function seedDefaultAether(servers: ServerProfile[]): ServerProfile | undefined {
+  const seed = newDefaultAetherServer()
+  if (servers.some((s) => sameWarpConfig(s, seed))) return undefined
+  const at = servers.findIndex((s) => isWarp(s) && !isWarpConfig(s))
+  servers.splice(at < 0 ? 0 : at + 1, 0, seed)
+  return seed
 }
 
 /** The methods to try, in the order to try them. */
@@ -493,11 +664,14 @@ const METHOD_ARGS: Record<WarpMethod, string[]> = {
  * never waits for input. `configFile` is Aether's base identity path; its WARP account
  * files are kept beside it.
  */
-export function warpArgs(method: WarpMethod, port: number, configFile: string, peer?: string, fresh = false, verifyGateway = false, psiphon?: PsiphonChain, sni = MASQUE_SNIS[0], handoff?: WarpHandoff | WarpProxyStart, upstreamPort?: number): string[] {
+export function warpArgs(method: WarpMethod, port: number, configFile: string, peer?: string, fresh = false, verifyGateway = false, psiphon?: PsiphonChain, sni = MASQUE_SNIS[0], handoff?: WarpHandoff | WarpProxyStart, upstreamPort?: number, extra?: { scan?: WarpScan; ipVersion?: WarpIpVersion }): string[] {
   // The handshake moves to this line by QUIC connection migration, so only HTTP/3 over IPv4 can.
   const via = handoff && method === 'h3' ? handoff : undefined
   return [
-    ...METHOD_ARGS[method],
+    // An explicit IP family replaces the method's own -4/-6: "both" is --ip both (Aether's
+    // default is IPv4 only, so leaving the flag out would not be "both").
+    ...METHOD_ARGS[method].filter((a) => !extra?.ipVersion || (a !== '-4' && a !== '-6')),
+    ...(extra?.ipVersion ? ['--ip', extra.ipVersion === 'both' ? 'both' : extra.ipVersion === 'ipv4' ? 'v4' : 'v6'] : []),
     // A saved gateway: no scan. For the two-hop methods it is the outer hop.
     ...(peer ? [method === 'mim' || method === 'mim-h2' ? '--mim-outer' : '--peer', peer] : []),
     // The server name in MASQUE's ClientHello (see MASQUE_SNIS). WireGuard has none.
@@ -507,7 +681,7 @@ export function warpArgs(method: WarpMethod, port: number, configFile: string, p
     // Stop at the first gateway that passes real traffic: connecting fast matters more here. With
     // two hops, "verified" keeps them in separate ranges, which is what moves the exit address.
     '--scan',
-    prefersForeignExit(method) ? 'verified' : 'turbo',
+    extra?.scan ?? (prefersForeignExit(method) ? 'verified' : 'turbo'),
     // The last working gateway is one file shared by every method; "Find configs" ignores it
     // so each method proves a gateway of its own.
     fresh ? '--no-quick-reconnect' : '--quick-reconnect',

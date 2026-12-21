@@ -31,7 +31,7 @@ import { SteadyTunnel, SwitchPort } from './steady'
 import { FREE_KINDS, hopsKey, relayOrder, WAY_NAMES, wayScore, type Hop, type WayKind, type WayTest, type WayTry } from '../shared/ways'
 import { HEALTH_INTERVAL_MS, usesTun, WARP_FIREFOX, WARP_FULL_SPEED_REGIONS, warpFullSpeedRegion } from '../shared/types'
 import type { PublicMeasured } from '../shared/publicscore'
-import type { AppRoute, AppRule, AppTraffic, CoreStatus, EmergencyTry, FirefoxInfo, HealthCheck, LogLine, MtuResult, ServerProfile, Settings, SpeedPath, SpeedResult, SpeedTestResult, TrafficStats, WarpCheck, WarpDiagnosis, WarpFirefox, WarpSpeedFind, WarpSpeedTry, WarpFound, WarpMethod, WarpNameResult, WarpNames } from '../shared/types'
+import type { AppRoute, AppRule, AppTraffic, CoreStatus, EmergencyTry, FirefoxInfo, HealthCheck, LogLine, MtuResult, ServerProfile, Settings, SpeedPath, SpeedResult, SpeedTestResult, TrafficStats, WarpCheck, WarpDiagnosis, WarpFirefox, WarpSpeedFind, WarpSpeedTry, WarpFound, WarpMethod, WarpNameResult, WarpNames, WarpIpVersion, WarpScan } from '../shared/types'
 
 export interface CorePaths {
   singBox: string
@@ -50,7 +50,7 @@ export interface CorePaths {
   aether?: string
   /** bridge-perapp.exe, which hands the chosen apps to Bridge in Per-App mode (see perapp.ts). */
   perApp?: string
-  /** bridge-fox.exe (Arman VPN's core, renamed), for Firefox VPN (see firefox.ts). */
+  /** bridge-fox.exe (License Vahid Mozilla core, renamed), for Firefox VPN (see firefox.ts). */
   fox?: string
   /** bridge-hello.exe, which hides the server name of Free WARP's tunnels (see hello.ts). */
   hello?: string
@@ -284,6 +284,9 @@ interface WarpLaunch {
   fresh?: boolean
   account?: WarpAccount
   sni?: string
+  /** Scan mode / IP family the config asks for (see WarpOptions); missing: Bridge's usual. */
+  scan?: WarpScan
+  ipVersion?: WarpIpVersion
   style?: HelloStyle
   /** Through Firefox VPN, on its local SOCKS `port` (see raceWarpFirefox). */
   firefox?: { use: WarpFirefox; port: number }
@@ -799,7 +802,7 @@ export class Core extends EventEmitter {
       let stalls: number[] = []
       const abroad = opts.fresh || method !== 'h3' ? undefined : this.handoff
       const handoff = opts.firefox?.use === 'start' ? { proxyPort: opts.firefox.port } : abroad
-      const child = this.spawnAether(warpArgs(method, port, account.config, opts.peer, opts.fresh, account.verify, psiphon, name, handoff, opts.firefox?.use === 'all' ? opts.firefox.port : relay?.port), `warp ${method}`, (text) => {
+      const child = this.spawnAether(warpArgs(method, port, account.config, opts.peer, opts.fresh, account.verify, psiphon, name, handoff, opts.firefox?.use === 'all' ? opts.firefox.port : relay?.port, { scan: opts.scan, ipVersion: opts.ipVersion }), `warp ${method}`, (text) => {
         if (won) {
           // Only Gool checks its exit before serving; the others print it just after.
           won.exit ??= warpExitCountry(text)
@@ -1886,7 +1889,7 @@ export class Core extends EventEmitter {
     this.handoff = { bin, region }
     try {
       // A saved gateway may be one of another method's, so HTTP/3 scans for its own.
-      return await this.viaWarpAlone({ ...server, warp: { ...server.warp, method: 'h3', peer: undefined } }, gen)
+      return await this.viaWarpAlone({ ...server, warp: { ...server.warp, method: 'h3', peer: undefined, ipVersion: undefined } }, gen)
     } catch (e) {
       if (e instanceof Cancelled || !fallback) throw e
       this.checkCancelled(gen)
@@ -2098,6 +2101,8 @@ export class Core extends EventEmitter {
     if (!shared && !existsSync(join(this.warpDir, WARP_IDENTITY_FILE))) await this.registerWarp(() => this.checkCancelled(gen))
     const methods = this.readyMethods(warpMethods(server.warp), shared)
     const peer = server.warp?.peer
+    // What this config itself asks for (an aether:// link's server name, scan mode, IP family).
+    const configOwn: Pick<WarpLaunch, 'sni' | 'scan' | 'ipVersion'> = { sni: server.warp?.sni, scan: server.warp?.scan, ipVersion: server.warp?.ipVersion }
     let winner: WarpWinner | undefined
     if (viaFirefox) {
       // Chosen by hand, so it is tried again at once after a failure.
@@ -2116,7 +2121,7 @@ export class Core extends EventEmitter {
     if (!winner && peer && methods.length === 1) {
       this.log(`Free WARP: connecting with ${warpLabel(methods[0])} on the saved gateway ${peer}`)
       this.progress('Connecting to the saved WARP config')
-      winner = await this.launchWarp(methods[0], await freePort(), { peer, timeoutMs: WARP_PEER_MS, account }).catch((e) => {
+      winner = await this.launchWarp(methods[0], await freePort(), { peer, timeoutMs: WARP_PEER_MS, account, ...configOwn }).catch((e) => {
         this.checkCancelled(gen)
         this.log(`Free WARP: the saved gateway didn't answer (${e instanceof Error ? e.message : e}); scanning for another`, 'warn')
         this.progress("The saved config didn't answer; looking for another way")
@@ -2166,14 +2171,14 @@ export class Core extends EventEmitter {
     if (!winner) {
       const race = shared && !this.handoff ? this.readyMethods(warpMethods({ method: 'auto' }), true) : methods
       try {
-        winner = await this.raceWarpMethods(race, gen, account, halt)
+        winner = await this.raceWarpMethods(race, gen, account, halt, configOwn)
       } catch (e) {
         if (shared || this.handoff || race.length < 2 || race.includes('wireguard') || halt()) throw e
         winner = await this.wireguardAtLast(account, () => this.checkCancelled(gen), halt)
         if (!winner) throw e
       }
     }
-    if (peer && !winner.firefox && winner.peer && winner.peer !== peer) this.onWarpPeer?.(server.id, winner.peer, winner.method)
+    if (peer && !server.warp?.seeded && !winner.firefox && winner.peer && winner.peer !== peer) this.onWarpPeer?.(server.id, winner.peer, winner.method)
     // Stop the attempts that lost the race.
     const won = winner
     const losers = [...this.warpChildren].filter((c) => c !== won.child)
@@ -2269,7 +2274,7 @@ export class Core extends EventEmitter {
     const halt = () => this.status.state !== 'running' || gen !== this.startGen || this.wonWarp !== old
     try {
       this.log(`Free WARP: moving to ${where} without disconnecting`)
-      const opts = { sni: name, account: old.account, timeoutMs: SPARE_CONNECT_MS, halt }
+      const opts: WarpLaunch = { sni: name, scan: this.warpOptions?.scan, ipVersion: this.warpOptions?.ipVersion, account: old.account, timeoutMs: SPARE_CONNECT_MS, halt }
       const w = old.firefox ? await this.launchWarpFirefox(slots.ports[to], old.firefox === 'start' ? ['start', 'all'] : ['all'], opts) : await this.launchWarpApart(old.method, slots.ports[to], opts).then((x) => this.proven(x, halt))
       if (halt()) {
         this.warpChildren.delete(w.child)
@@ -2414,7 +2419,7 @@ export class Core extends EventEmitter {
         const method = use ? 'h2' : (way as WarpMethod)
         // The other clean name, so a name the firewall learns doesn't take both.
         const name = method === 'h2-hidden' || state.sniChosen || !won.sni ? won.name : nextMasqueSni(won.sni, state)
-        const opts: WarpLaunch = { sni: name, account: won.account, timeoutMs: urgent ? SPARE_RESCUE_MS : SPARE_CONNECT_MS, halt: stopped, onChild: (c) => (started.push(c), stopped() && c.kill()) }
+        const opts: WarpLaunch = { sni: this.warpOptions?.sni ?? name, scan: this.warpOptions?.scan, ipVersion: this.warpOptions?.ipVersion, account: won.account, timeoutMs: urgent ? SPARE_RESCUE_MS : SPARE_CONNECT_MS, halt: stopped, onChild: (c) => (started.push(c), stopped() && c.kill()) }
         losers.push(() => started.filter((c) => c.exitCode === null && c.signalCode === null))
         const w = await (use ? this.launchWarpFirefox(slots.ports[slot], [use], opts) : this.launchWarpApart(method, slots.ports[slot], opts).then((x) => this.proven(x, stopped))).catch((e) => {
           if (!stopped()) this.log(`Free WARP: no ${urgent ? 'other' : 'spare'} tunnel yet: ${e instanceof Error ? e.message : e}`)
@@ -2565,7 +2570,7 @@ export class Core extends EventEmitter {
   }
 
   /** Races `methods` (each on its own port) and returns the winner; see raceWarp. */
-  private async raceWarpMethods(methods: WarpMethod[], gen: number, account = this.ownWarpAccount, halt = () => this.status.state !== 'starting' || gen !== this.startGen): Promise<WarpWinner> {
+  private async raceWarpMethods(methods: WarpMethod[], gen: number, account = this.ownWarpAccount, halt = () => this.status.state !== 'starting' || gen !== this.startGen, own: Pick<WarpLaunch, 'sni' | 'scan' | 'ipVersion'> = {}): Promise<WarpWinner> {
     this.log(`Free WARP: looking for a way through (${methods.map(warpLabel).join(', ')})`)
     this.progress(this.handoff ? (this.handoffMs ? `Connecting with an exit in ${this.handoff.region} at full speed` : `Starting Psiphon in ${this.handoff.region} for the handshake (up to three minutes)`) : methods.length > 1 ? `Finding a way through your network (trying ${methods.length} at once)` : `Connecting with ${warpLabel(methods[0])}`)
     const attempts = await Promise.all(methods.map(async (method) => ({ method, port: await freePort() })))
@@ -2577,7 +2582,7 @@ export class Core extends EventEmitter {
     if (prefer && !wait) this.log(`Free WARP: ${foreign ? 'Gool' : 'HTTP/3 or WireGuard'} didn't get through recently, so Bridge takes the first way that works (it gets waited for again after ${GOOL_RETRY_MS / 3_600_000} h)`)
     let winner: WarpWinner
     try {
-      winner = await this.raceWarp(attempts, wait ? prefer : undefined, account, halt)
+      winner = await this.raceWarp(attempts, wait ? prefer : undefined, account, halt, own)
     } catch (e) {
       this.checkCancelled(gen)
       const reasons = e instanceof AggregateError ? e.errors.map((x) => (x instanceof Error ? x.message : String(x))) : [String(e)]
@@ -3409,7 +3414,7 @@ export class Core extends EventEmitter {
    * running: then it gets a little longer (Gool WARP_PREFER_WAIT_MS, HTTP/3 WARP_PREFER_H3_MS),
    * wins outright if it makes it, and the first one is used if it doesn't.
    */
-  private raceWarp(attempts: { method: WarpMethod; port: number }[], prefer: WarpMethod | undefined, account: WarpAccount, stopped: () => boolean): Promise<WarpWinner> {
+  private raceWarp(attempts: { method: WarpMethod; port: number }[], prefer: WarpMethod | undefined, account: WarpAccount, stopped: () => boolean, own: Pick<WarpLaunch, 'sni' | 'scan' | 'ipVersion'> = {}): Promise<WarpWinner> {
     return new Promise((resolve, reject) => {
       // With a foreign exit in mind, any method with two hops will do.
       const foreign = !!prefer && prefersForeignExit(prefer)
@@ -3428,7 +3433,7 @@ export class Core extends EventEmitter {
       for (const a of attempts) {
         // Plain HTTP/2 goes the usual way, through Aether's scan and its last gateway; the others that
         // use TCP keep off those addresses.
-        const opts = { account, halt: () => done || stopped() }
+        const opts: WarpLaunch & { halt: () => boolean } = { account, halt: () => done || stopped(), ...own }
         const launch = a.method === 'h2' ? this.launchWarp(a.method, a.port, opts) : this.launchWarpApart(a.method, a.port, opts)
         launch.then((w) => this.proven(w, opts.halt)).then(
           (w) => {
