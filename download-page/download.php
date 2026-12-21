@@ -1,5 +1,5 @@
 <?php
-// Vahid VPN Bridge — Private download page (GitHub-style), panel.vahidgheiby.cv/download.php
+// Vahid VPN Bridge — Private download page (GitHub-style), panel.example.com/download.php
 // Files dropped into ./files/ appear automatically as release assets. No VPN config lives here.
 declare(strict_types=1);
 $filesDir = __DIR__ . '/files';
@@ -46,6 +46,7 @@ header('Referrer-Policy: no-referrer');
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bridge VPN Vahid Private — دانلود نسخه خصوصی</title>
+<link rel="icon" href="files/vahid-vpn-icon-1024.png">
 <meta name="description" content="دانلود نسخه خصوصی Vahid VPN Bridge برای اندروید، تبلت، تلویزیون، ویندوز و لینوکس؛ با حساب کاربری و اشتراک Xray از پنل.">
 <style>
 :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#9198a1;--link:#4493f8;--green:#238636;--red:#e60012}
@@ -72,8 +73,8 @@ ol,ul{padding-right:22px}.muted{color:var(--muted);font-size:13px}
 </style>
 </head>
 <body>
-<div class="top"><b>🌉 Vahid VPN Bridge</b><span class="badge">نسخه خصوصی</span>
-<a href="https://panel.vahidgheiby.cv/">پنل مدیریت</a>
+<div class="top"><img src="files/vahid-vpn-icon-1024.png" alt="Vahid VPN Bridge" style="width:42px;height:42px;border-radius:10px"><b>Vahid VPN Bridge</b><span class="badge">نسخه خصوصی 0.12.2</span>
+<a href="https://panel.example.com/">پنل مدیریت</a>
 <a href="https://github.com/vahidgh1366/vahid-vpn">نسخه عمومی در GitHub</a>
 <a href="https://vahidgheiby.ir">vahidgheiby.ir</a></div>
 <div class="wrap">
@@ -81,7 +82,7 @@ ol,ul{padding-right:22px}.muted{color:var(--muted);font-size:13px}
 <p class="muted">Bridge VPN Vahid — Chain Proxy Xray · وی‌پی‌ان وحید، پروکسی زنجیره‌ای ایکس‌ری — نسخه خصوصی با حساب کاربری</p>
 <div class="tabs"><span>📄 توضیحات</span><span class="on">⬇️ دانلودها (Releases)</span><span>👤 حساب کاربری</span><span>📣 کانال‌ها</span></div>
 
-<div class="box"><h2>⬇️ دانلود نسخه خصوصی</h2>
+<div class="box"><h2>⬇️ دانلود نسخه خصوصی 0.12.2</h2><p class="muted">امکانات PattNG اضافه شد. کانفیگ پیش‌فرض All/Hamrah قابل ویرایش و حذف است؛ آپدیت داخل برنامه و پاپ‌آپ شروع برنامه از پنل مدیریت می‌شود.</p>
 <div class="grid">
 <?php foreach ($platforms as $p): ?>
 <div class="card"><h3><?= $p['icon'] ?> <?= htmlspecialchars($p['title']) ?></h3>
@@ -122,7 +123,7 @@ ol,ul{padding-right:22px}.muted{color:var(--muted);font-size:13px}
 <li>هر سرویس رایگان یا کانفیگ را تکی استفاده کنید، یا از تنظیمات <b>Proxy chain</b> را روشن کنید و کانفیگ پیش‌فرض زنجیره را از لیست انتخاب کنید تا دو VPN پشت سر هم وصل شوند.</li>
 <li>برای Firefox VPN از دکمه ساخت حساب موزیلا داخل برنامه ثبت‌نام کنید.</li>
 </ol>
-<p class="muted">مدیر از <a href="https://panel.vahidgheiby.cv/">پنل مدیریت</a> یوزرها، لینک اشتراک هر کاربر، آدرس کانال و اطلاع‌رسانی را مدیریت می‌کند.</p></div>
+<p class="muted">مدیر از <a href="https://panel.example.com/">پنل مدیریت</a> یوزرها، لینک اشتراک هر کاربر، آدرس کانال و اطلاع‌رسانی را مدیریت می‌کند.</p></div>
 
 <div class="box"><h2>📣 کانال‌ها و سازنده</h2>
 <ul>

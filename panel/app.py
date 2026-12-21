@@ -12,6 +12,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("PANEL_DB", os.path.join(BASE_DIR, "panel.db"))
 COOKIE_SECURE = os.environ.get("PANEL_COOKIE_SECURE", "1") != "0"
 DEFAULT_CHANNEL = "https://t.me/fcsignal_crypto"
+BRIDGE_CHANNEL = "https://t.me/Bridge_solution"
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{3,32}$")
 PBKDF2_ITER = 210_000
 
@@ -82,6 +83,34 @@ def init_db():
         INSERT OR IGNORE INTO settings(key,value) VALUES('channel_url', '%s');
         INSERT OR IGNORE INTO announcement(id) VALUES(1);
         """ % DEFAULT_CHANNEL)
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(announcement)")}
+        for name, ddl in [
+            ("version", "INTEGER NOT NULL DEFAULT 1"),
+            ("image_url", "TEXT NOT NULL DEFAULT ''"),
+            ("primary_text", "TEXT NOT NULL DEFAULT ''"),
+            ("primary_url", "TEXT NOT NULL DEFAULT ''"),
+            ("secondary_text", "TEXT NOT NULL DEFAULT ''"),
+            ("secondary_url", "TEXT NOT NULL DEFAULT ''"),
+            ("frequency", "TEXT NOT NULL DEFAULT 'once'"),
+            ("target_platforms", "TEXT NOT NULL DEFAULT ''"),
+            ("min_version", "TEXT NOT NULL DEFAULT ''"),
+            ("max_version", "TEXT NOT NULL DEFAULT ''"),
+            ("starts_at", "TEXT NOT NULL DEFAULT ''"),
+            ("ends_at", "TEXT NOT NULL DEFAULT ''"),
+            ("configured", "INTEGER NOT NULL DEFAULT 0"),
+        ]:
+            if name not in cols:
+                conn.execute("ALTER TABLE announcement ADD COLUMN %s %s" % (name, ddl))
+        ann = conn.execute("SELECT * FROM announcement WHERE id=1").fetchone()
+        if ann and not ann["configured"] and not ann["title"] and not ann["body"]:
+            conn.execute(
+                "UPDATE announcement SET title=?,body=?,active=1,configured=1,version=1,"
+                "primary_text=?,primary_url=?,secondary_text=?,secondary_url=?,frequency='once',"
+                "updated_at=? WHERE id=1",
+                ("به Vahid VPN Bridge خوش آمدی",
+                 "برای دریافت نسخه‌های جدید و اطلاعیه‌ها، کانال Bridge و کانال وحید غیبی را دنبال کن.",
+                 "کانال Bridge", BRIDGE_CHANNEL,
+                 "کانال وحید غیبی", DEFAULT_CHANNEL, now_iso()))
         conn.commit()
     finally:
         conn.close()
@@ -129,6 +158,29 @@ def valid_url(u):
     if len(u) > 2048: return False
     p = urlparse(u)
     return p.scheme in ("http", "https") and bool(p.netloc)
+
+def valid_public_url(u):
+    if not u: return True
+    if len(u) > 2048: return False
+    p = urlparse(u)
+    return (p.scheme == "https" and bool(p.netloc)) or (p.scheme == "tg" and bool(p.netloc or p.path))
+
+def announcement_payload(conn):
+    ann = conn.execute("SELECT * FROM announcement WHERE id=1").fetchone()
+    if not ann:
+        return None
+    platforms = [x.strip() for x in (ann["target_platforms"] or "").split(",") if x.strip()]
+    return {
+        "id": 1, "version": ann["version"] or 1, "enabled": bool(ann["active"]),
+        "title": ann["title"], "body": ann["body"], "image_url": ann["image_url"] or None,
+        "primary_text": ann["primary_text"] or None, "primary_url": ann["primary_url"] or None,
+        "secondary_text": ann["secondary_text"] or None,
+        "secondary_url": ann["secondary_url"] or None,
+        "frequency": ann["frequency"] or "once", "target_platforms": platforms,
+        "min_version": ann["min_version"] or None, "max_version": ann["max_version"] or None,
+        "starts_at": ann["starts_at"] or None, "ends_at": ann["ends_at"] or None,
+        "updated_at": ann["updated_at"],
+    }
 
 def get_setting(conn, key, default=""):
     r = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
@@ -427,11 +479,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(401, {"error": "نشست نامعتبر است؛ دوباره وارد شوید."})
             if not u["enabled"]:
                 return self.send_json(403, {"error": "حساب شما غیرفعال شده است."})
-            ann = conn.execute("SELECT * FROM announcement WHERE id=1").fetchone()
-            announcement = None
-            if ann and ann["active"] and (ann["title"] or ann["body"]):
-                announcement = {"id": 1, "title": ann["title"], "body": ann["body"],
-                                "updated_at": ann["updated_at"]}
+            announcement = announcement_payload(conn)
+            if announcement and not announcement["enabled"]:
+                announcement = None
             self.send_json(200, {
                 "username": u["username"],
                 "subscription_url": u["subscription_url"] or None,
@@ -439,6 +489,17 @@ class Handler(BaseHTTPRequestHandler):
                 "announcement": announcement,
                 "enabled": True,
             })
+        finally:
+            conn.close()
+
+    def api_config(self):
+        conn = db()
+        try:
+            self.send_json(200, {
+                "channel_url": get_setting(conn, "channel_url", DEFAULT_CHANNEL),
+                "bridge_channel_url": BRIDGE_CHANNEL,
+                "announcement": announcement_payload(conn),
+            }, [("Cache-Control", "public, max-age=300")])
         finally:
             conn.close()
 
@@ -700,21 +761,38 @@ class Handler(BaseHTTPRequestHandler):
                   "<label>لینک کانال تلگرام (در اپ نمایش داده می‌شود)</label>"
                   "<input name='channel_url' dir='ltr' value='" + esc(channel) + "' required>"
                   "<button class='ghost'>ذخیره لینک کانال</button></form><hr style='border-color:rgba(255,255,255,.12)'>"
-                  "<h3>اطلاعیه داخل اپ</h3>"
+                  "<h3>پاپ‌آپ شروع برنامه / اطلاعیه داخل اپ</h3>"
                   "<form method='post' action='/settings/announcement'>"
                   "<input type='hidden' name='csrf' value='" + esc(csrf) + "'>"
-                  "<label>عنوان اطلاعیه</label>"
-                  "<input name='title' value='" + esc(ann["title"] if ann and ann["active"] else "") + "' placeholder='مثلاً: نسخه جدید آماده شد'>"
-                  "<label>متن اطلاعیه</label>"
+                  "<label><input type='checkbox' name='enabled' value='1' style='width:auto' " + ("checked" if ann and ann["active"] else "") + "> فعال باشد</label>"
+                  "<label>عنوان پاپ‌آپ</label>"
+                  "<input name='title' value='" + esc(ann["title"] if ann else "") + "' placeholder='مثلاً: به Vahid VPN Bridge خوش آمدی'>"
+                  "<label>متن پاپ‌آپ</label>"
                   "<textarea name='body' rows='4' placeholder='متن پیام برای همه کاربران اپ…'>"
-                + esc(ann["body"] if ann and ann["active"] else "") + "</textarea>"
-                  "<button>انتشار اطلاعیه</button></form>"
+                + esc(ann["body"] if ann else "") + "</textarea>"
+                  "<label>آدرس عکس (اختیاری، https)</label>"
+                  "<input name='image_url' dir='ltr' value='" + esc(ann["image_url"] if ann else "") + "' placeholder='https://...'>"
+                  "<label>متن دکمه اول</label><input name='primary_text' value='" + esc(ann["primary_text"] if ann else "") + "'>"
+                  "<label>لینک دکمه اول (https یا tg)</label><input name='primary_url' dir='ltr' value='" + esc(ann["primary_url"] if ann else "") + "'>"
+                  "<label>متن دکمه دوم</label><input name='secondary_text' value='" + esc(ann["secondary_text"] if ann else "") + "'>"
+                  "<label>لینک دکمه دوم (https یا tg)</label><input name='secondary_url' dir='ltr' value='" + esc(ann["secondary_url"] if ann else "") + "'>"
+                  "<label>دفعات نمایش</label><select name='frequency'>"
+                  "<option value='once'" + (" selected" if ann and ann["frequency"]=="once" else "") + ">فقط یک‌بار برای هر نسخه اطلاعیه</option>"
+                  "<option value='daily'" + (" selected" if ann and ann["frequency"]=="daily" else "") + ">روزی یک‌بار</option>"
+                  "<option value='every_launch'" + (" selected" if ann and ann["frequency"]=="every_launch" else "") + ">هر بار بازشدن برنامه</option></select>"
+                  "<label>پلتفرم‌ها (خالی=همه؛ مثل android,windows,linux)</label>"
+                  "<input name='target_platforms' dir='ltr' value='" + esc(ann["target_platforms"] if ann else "") + "'>"
+                  "<label>حداقل نسخه اپ (اختیاری)</label><input name='min_version' dir='ltr' value='" + esc(ann["min_version"] if ann else "") + "' placeholder='0.12.2'>"
+                  "<label>حداکثر نسخه اپ (اختیاری)</label><input name='max_version' dir='ltr' value='" + esc(ann["max_version"] if ann else "") + "'>"
+                  "<label>شروع نمایش (اختیاری، ISO مثل 2026-12-21T00:00:00Z)</label><input name='starts_at' dir='ltr' value='" + esc(ann["starts_at"] if ann else "") + "'>"
+                  "<label>پایان نمایش (اختیاری، ISO)</label><input name='ends_at' dir='ltr' value='" + esc(ann["ends_at"] if ann else "") + "'>"
+                  "<button>ذخیره و انتشار پاپ‌آپ</button></form>"
                   "<form method='post' action='/settings/announcement/clear' style='margin-top:8px' "
-                  "onsubmit=\"return confirm('اطلاعیه فعلی پاک شود؟')\">"
+                  "onsubmit=\"return confirm('پاپ‌آپ فعلی غیرفعال شود؟')\">"
                   "<input type='hidden' name='csrf' value='" + esc(csrf) + "'>"
-                  "<button class='ghost small'>پاک‌کردن اطلاعیه</button></form>"
-                  "<p class='help'>اطلاعیه منتشرشده برای همه کاربران واردشده در اپ نمایش داده می‌شود؛ "
-                  "با «پاک‌کردن» دیگر نمایش داده نمی‌شود.</p></div></div>"
+                  "<button class='ghost small'>غیرفعال‌کردن پاپ‌آپ</button></form>"
+                  "<p class='help'>هر بار ذخیره، نسخه اطلاعیه یکی بیشتر می‌شود تا حالت «فقط یک‌بار» دوباره برای کاربران نمایش داده شود. "
+                  "لینک‌ها فقط https یا tg پذیرفته می‌شوند.</p></div></div>"
                 + "<div class='card'><h2>امنیت مدیر</h2>"
                   "<form method='post' action='/settings/admin-password' class='rowflex' "
                   "onsubmit=\"return confirm('رمز مدیر عوض شود؟')\">"
@@ -804,12 +882,40 @@ class Handler(BaseHTTPRequestHandler):
                 body = form.get("body", "").strip()[:4000]
                 if not title and not body:
                     return self.redirect("/?msg=invalid")
-                conn.execute("UPDATE announcement SET title=?,body=?,updated_at=?,active=1 WHERE id=1",
-                             (title, body, now_iso()))
+                image_url = form.get("image_url", "").strip()[:2048]
+                primary_url = form.get("primary_url", "").strip()[:2048]
+                secondary_url = form.get("secondary_url", "").strip()[:2048]
+                if not (valid_public_url(image_url) and valid_public_url(primary_url)
+                        and valid_public_url(secondary_url)):
+                    return self.redirect("/?msg=badurl")
+                if image_url and not image_url.startswith("https://"):
+                    return self.redirect("/?msg=badurl")
+                frequency = form.get("frequency", "once")
+                if frequency not in ("once", "daily", "every_launch"):
+                    frequency = "once"
+                platforms = ",".join(x.strip().lower() for x in
+                                     form.get("target_platforms", "").split(",")
+                                     if x.strip().lower() in ("android", "windows", "linux", "macos", "ios"))[:100]
+                ver_re = re.compile(r"^\d+(\.\d+){0,3}$")
+                min_v = form.get("min_version", "").strip()[:32]
+                max_v = form.get("max_version", "").strip()[:32]
+                if (min_v and not ver_re.match(min_v)) or (max_v and not ver_re.match(max_v)):
+                    return self.redirect("/?msg=invalid")
+                starts = form.get("starts_at", "").strip()[:40]
+                ends = form.get("ends_at", "").strip()[:40]
+                conn.execute(
+                    "UPDATE announcement SET title=?,body=?,image_url=?,primary_text=?,primary_url=?,"
+                    "secondary_text=?,secondary_url=?,frequency=?,target_platforms=?,min_version=?,"
+                    "max_version=?,starts_at=?,ends_at=?,updated_at=?,active=?,configured=1,"
+                    "version=COALESCE(version,1)+1 WHERE id=1",
+                    (title, body, image_url, form.get("primary_text", "").strip()[:100], primary_url,
+                     form.get("secondary_text", "").strip()[:100], secondary_url, frequency, platforms,
+                     min_v, max_v, starts, ends, now_iso(),
+                     1 if form.get("enabled") == "1" else 0))
                 conn.commit(); return self.redirect("/?msg=published")
             if path == "/settings/announcement/clear":
-                conn.execute("UPDATE announcement SET title='',body='',updated_at=?,active=0 WHERE id=1",
-                             (now_iso(),))
+                conn.execute("UPDATE announcement SET updated_at=?,active=0,configured=1,"
+                             "version=COALESCE(version,1)+1 WHERE id=1", (now_iso(),))
                 conn.commit(); return self.redirect("/?msg=cleared")
             if path == "/settings/admin-password":
                 if not verify_password(form.get("current_password", ""), admin["password_hash"]):
@@ -832,6 +938,8 @@ class Handler(BaseHTTPRequestHandler):
         p = urlparse(self.path)
         if p.path == "/api/health":
             return self.send_json(200, {"ok": True})
+        if p.path == "/api/config":
+            return self.api_config()
         if p.path == "/api/me":
             return self.api_me()
         if p.path in ("/install", "/setup"):

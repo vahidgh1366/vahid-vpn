@@ -33,7 +33,7 @@ export interface ServerProfile {
   warp?: WarpOptions
   /** Set on configs from public lists, whose operators nobody knows: what was measured when found. Auto only uses them when there is nothing else. */
   publicConfig?: PublicMeasured
-  /** Set on the Firefox VPN server (Mozilla's free proxies through Arman VPN's core); `outbound` is only a placeholder. `location` is a country code, missing for the recommended one. `psiphon`: Psiphon runs inside it, leaving from that country ('auto': any). */
+  /** Set on the Firefox VPN server (Mozilla's free proxies through the License Vahid Mozilla core); `outbound` is only a placeholder. `location` is a country code, missing for the recommended one. `psiphon`: Psiphon runs inside it, leaving from that country ('auto': any). */
   firefox?: { location?: string; psiphon?: string }
   /**
    * Set on Psiphon, Opera, VeePN and Tor, and on the advanced connection (protocol "chain"); `outbound` is
@@ -111,9 +111,32 @@ export interface WarpOptions {
   upMbps?: number
   /** Came from someone else's share link: it has a WARP account of its own, carried in its link. */
   shared?: boolean
+  /** Server name (SNI) this config's MASQUE handshake sends, e.g. from an aether:// link. Missing: Bridge's current name. */
+  sni?: string
+  /** Aether scan mode this config asks for. Missing: Bridge's usual (turbo, or verified for two hops). */
+  scan?: WarpScan
+  /** IP family this config asks Aether to scan/connect over. "both" passes --ip both, never -4/-6. Missing: the method's own. */
+  ipVersion?: WarpIpVersion
+  /** The default config seeded once by the app (All/Hamrah): kept by "Find configs", its peer never rewritten by a fallback scan. Deleting it is final (see AppState.defaultAetherSeeded). */
+  seeded?: boolean
 }
 
+/** Aether's scan modes (--scan). */
+export type WarpScan = 'turbo' | 'balanced' | 'thorough' | 'verified' | 'ironclad'
+/** Aether's IP-family choice (--ip). */
+export type WarpIpVersion = 'both' | 'ipv4' | 'ipv6'
+
 /** One way through to WARP that "Find configs" proved on this network. */
+/** What the edit dialog of a saved WARP/Aether config can change. Empty sni/scan/ipVersion mean Bridge's usual choice. */
+export interface WarpConfigPatch {
+  name: string
+  peer: string
+  method: WarpMethod
+  sni?: string
+  scan?: WarpScan
+  ipVersion?: WarpIpVersion
+}
+
 export interface WarpFound {
   method: WarpMethod
   peer: string
@@ -426,6 +449,14 @@ export interface AppState {
    * state the window sees; the window gets AccountInfo instead.
    */
   account?: StoredAccount
+  /** The default All/Hamrah Aether config has been seeded once (fresh install or upgrade). Once set it is never seeded again, even after the user deletes it. */
+  defaultAetherSeeded?: boolean
+  /** The update prompt was put off with "Later" for this version until this time. */
+  updateSnooze?: { version: string; until: number }
+  /** Last good GET /api/config, for offline starts. */
+  remoteConfig?: { config: RemoteConfig; fetchedAt: number }
+  /** Popup shown/dismissed times, by announcement id@version. */
+  announcementSeen?: Record<string, { shownAt?: number; dismissedAt?: number }>
 }
 
 /** An announcement from the panel, shown once until dismissed. */
@@ -434,6 +465,38 @@ export interface AccountAnnouncement {
   title: string
   body: string
   updated_at?: string
+}
+
+/** The panel's remote startup popup (GET /api/config), sanitized in main/remoteconfig.ts. */
+export interface RemoteAnnouncement {
+  id: number | string
+  version?: string
+  enabled: boolean
+  title: string
+  body: string
+  imageUrl?: string
+  primaryText?: string
+  primaryUrl?: string
+  secondaryText?: string
+  secondaryUrl?: string
+  frequency: 'once' | 'every_launch' | 'daily'
+  targetPlatforms: string[]
+  minVersion?: string
+  maxVersion?: string
+  startsAt?: string
+  endsAt?: string
+  updatedAt?: string
+}
+
+export interface RemoteConfig {
+  channelUrl: string
+  announcement: RemoteAnnouncement | null
+}
+
+/** What the window sees of the remote config: the popup only when it is due to show. */
+export interface RemoteConfigInfo {
+  channelUrl: string
+  announcement: RemoteAnnouncement | null
 }
 
 /** GET /api/me, read into shape (see main/account.ts). */
@@ -650,10 +713,25 @@ export interface UpdateStatus {
   /** This build's version. */
   current: string
   checkedAt?: number
-  update?: { version: string; title: string; notes: string; pageUrl: string; installerUrl?: string; size?: number; sha256?: string }
+  update?: {
+    version: string
+    title: string
+    notes: string
+    pageUrl: string
+    installerUrl?: string
+    assetName?: string
+    packageType?: 'windows' | 'deb' | 'rpm' | 'appimage' | 'unknown'
+    size?: number
+    sha256?: string
+    sumsUrl?: string
+  }
   /** Download progress, 0 to 1. */
   progress?: number
   error?: string
+  /** "Later" was pressed for this version: the prompt stays hidden until the snooze runs out (Settings still shows it). */
+  snoozed?: boolean
+  /** What to do next, as an English source string the window translates (e.g. after a Linux package was opened). */
+  note?: string
 }
 
 /** The two ways the speed test reaches the VPN server. adapter: like an app, through the VPN adapter. core: straight into sing-box, skipping the adapter. */
@@ -711,6 +789,8 @@ export interface BridgeApi {
   /** Adds the built-in free WARP server (or returns the existing one) and selects it. */
   addWarpServer(): Promise<void>
   setWarpMethod(id: string, method: WarpOptions['method']): Promise<void>
+  /** Edits a saved WARP/Aether config (the seeded All/Hamrah included: it is a normal config, not locked). */
+  updateWarpConfig(id: string, patch: WarpConfigPatch): Promise<void>
   /** Tries every WARP method on this network (while disconnected) and saves the ones that work as configs. Returns how many. */
   findWarpConfigs(): Promise<number>
   /**
@@ -848,6 +928,11 @@ export interface BridgeApi {
   /** Asks the panel again (subscription, channel, announcement) and updates "اشتراک من". */
   accountRefresh(): Promise<AccountInfo>
   accountDismissAnnouncement(id: number | string): Promise<AccountInfo>
+  getRemoteConfig(): Promise<RemoteConfigInfo>
+  onRemoteConfig(cb: (c: RemoteConfigInfo) => void): () => void
+  dismissRemoteAnnouncement(id: number | string, version?: string): Promise<RemoteConfigInfo>
+  /** Opens an https/tg link from a popup in the system browser. Anything else is refused. */
+  openExternal(url: string): Promise<void>
   onAccount(cb: (info: AccountInfo) => void): () => void
 
   onState(cb: (state: AppState) => void): () => void
@@ -862,6 +947,8 @@ export interface BridgeApi {
   checkUpdate(): Promise<void>
   /** Downloads the new installer, closes Bridge and installs it; Bridge starts again afterwards. */
   installUpdate(): Promise<void>
+  /** Puts the update prompt off for a day (this version only). */
+  snoozeUpdate(): Promise<void>
   openUpdatePage(): Promise<void>
   onUpdate(cb: (u: UpdateStatus) => void): () => void
 }

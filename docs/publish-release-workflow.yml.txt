@@ -1,4 +1,4 @@
-name: Publish private release assets
+name: Publish release assets
 on:
   push:
     branches: [main]
@@ -11,47 +11,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download private release files from the panel server
+      - name: Download release files
         run: |
           set -e
           mkdir -p /tmp/assets && cd /tmp/assets
-          base="https://panel.vahidgheiby.cv/files"
+          base="https://downloads.vahidgheiby.cv/v0122-4f573f1b20aeb75d526563d4"
           for file in \
-            Vahid-VPN-Bridge-Private-0.10.0-universal.apk \
-            Vahid-VPN-Bridge-Private-0.10.0-arm64-v8a.apk \
-            Vahid-VPN-Bridge-Private-0.10.0-armeabi-v7a.apk \
-            Vahid-VPN-Bridge-Private-Setup-0.10.0-windows-x64.exe \
-            Vahid-VPN-Bridge-Private-0.10.0-linux-amd64.deb \
-            Vahid-VPN-Bridge-Private-0.10.0-linux-x86_64.AppImage \
-            Vahid-VPN-Bridge-Private-0.10.0-linux-x86_64.rpm \
-            Vahid-VPN-Bridge-Private-Android-Guide-fa.md
+            Vahid-VPN-Bridge-Private-0.12.2-universal.apk \
+            Vahid-VPN-Bridge-Private-0.12.2-arm64-v8a.apk \
+            Vahid-VPN-Bridge-Private-0.12.2-armeabi-v7a.apk \
+            Vahid-VPN-Bridge-Private-Setup-0.12.2-windows-x64.exe \
+            Vahid-VPN-Bridge-Private-0.12.2-linux-amd64.deb \
+            Vahid-VPN-Bridge-Private-0.12.2-linux-x86_64.AppImage \
+            Vahid-VPN-Bridge-Private-0.12.2-linux-x86_64.rpm \
+            Vahid-VPN-Bridge-Private-Android-Guide-fa.md \
+            vahid-vpn-icon-1024.png \
+            SHA256SUMS.txt
           do
             curl -fsSL -o "$file" "$base/$file"
           done
-          sha256sum * > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
           ls -lh
-      - name: Create the unified private GitHub release
+      - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          title="Bridge VPN Vahid — Chain Proxy Xray v0.10.0 (Private/Public: Android/TV/Tablet + Windows/Linux + Panel)"
-          if gh release view v0.10.0 >/dev/null 2>&1; then
-            gh release upload v0.10.0 /tmp/assets/* --clobber
-            gh release edit v0.10.0 --title "$title" --notes-file docs/release-notes.md
+          title="Bridge VPN Vahid — Chain Proxy Xray v0.12.2 (Android/TV/Tablet + Windows/Linux)"
+          if gh release view v0.12.2 >/dev/null 2>&1; then
+            gh release upload v0.12.2 /tmp/assets/* --clobber
+            gh release edit v0.12.2 --title "$title" --notes-file docs/release-notes.md
           else
-            gh release create v0.10.0 /tmp/assets/* --title "$title" --notes-file docs/release-notes.md
-          fi
-      - name: Remove the server Install Wizard asset (kept private, not for release)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete-asset v0.10.0 Vahid-VPN-Bridge-Private-Server-Install-Wizard-0.10.0.zip --yes || true
-      - name: Remove the old separate public release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -e
-          if gh release view v0.7.4 >/dev/null 2>&1; then
-            gh release delete v0.7.4 --yes --cleanup-tag
+            gh release create v0.12.2 /tmp/assets/* --title "$title" --notes-file docs/release-notes.md
           fi

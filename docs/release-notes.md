@@ -1,36 +1,40 @@
 # Bridge VPN Vahid — Chain Proxy Xray
 ## وی‌پی‌ان وحید، پروکسی زنجیره‌ای ایکس‌ری
 
-**Unified private/public edition v0.10.0** — the old separate public edition is replaced by this release.
+**v0.12.2**
 
-- **Android phone, tablet and Android TV:** universal, arm64-v8a (V8), and armeabi-v7a (V7) APKs.
-- **Windows x64 and Linux x64:** Windows installer, Ubuntu/Debian `.deb`, AppImage for other distributions, and `.rpm`. No 32-bit desktop build because the cores/Electron have no 32-bit version.
-- **Optional account:** register or sign in inside the app. If the administrator assigned an Xray subscription to the account, it appears automatically as “My subscription” and refreshes from the panel. Without an account, add your own single config or subscription link manually.
-- **Panel:** manage users, each user's subscription, the Telegram channel address, and announcements.
-- Free services: WireGuard/WARP, Firefox VPN (Mozilla sign-up in the browser, sign-in in the app), Psiphon, Tor, Opera, VPN Gate, and VeePN. Every service also works on its own.
-- **Proxy chain:** first a free service connects, then your V2Ray/Xray config connects through it; the final exit IP is your own server IP.
-- Download page: https://panel.vahidgheiby.cv/download.php
+- Android phone, tablet and Android TV: universal, arm64-v8a (V8), and armeabi-v7a (V7) APKs.
+- Windows x64 and Linux x64: Windows installer, Ubuntu/Debian `.deb`, AppImage, and `.rpm`.
+- PattNG features have been added.
 - Telegram: https://t.me/Bridge_solution and https://t.me/fcsignal_crypto
-- Creator: Vahid Gheiby — https://vahidgheiby.ir — No config is hardcoded in the app.
+- Creator: Vahid Gheiby — https://vahidgheiby.ir
 
-Windows installer is unsigned, so SmartScreen may warn. Download APKs completely; an incomplete download can show “package appears to be invalid”.
+Windows installer is unsigned, so SmartScreen may warn. Download APKs completely; an incomplete download can show “package appears to be invalid”. Verify downloads with `SHA256SUMS.txt`.
+
+### Sources / credits
+
+- PattNG: https://github.com/patterniha/PattNG
+- Bridge-Android: https://github.com/m4hdisa/Bridge-Android
+- Arman VPN: https://github.com/armanlife/arman-vpn-client
 
 ---
 
 <div dir="rtl">
 
-**نسخهٔ یکپارچهٔ خصوصی/عمومی 0.10.0** — نسخهٔ عمومی جداگانهٔ قبلی با همین نسخه جایگزین شده است.
+**نسخهٔ 0.12.2**
 
-- **اندروید گوشی، تبلت و تلویزیون:** فایل‌های universal و arm64-v8a (V8) و armeabi-v7a (V7).
-- **ویندوز و لینوکس ۶۴ بیتی:** نصاب ویندوز، `.deb` برای Ubuntu/Debian، AppImage برای بقیهٔ توزیع‌ها و `.rpm`. نسخهٔ دسکتاپ ۳۲ بیتی نیست، چون هسته‌ها و Electron نسخهٔ ۳۲ بیتی ندارند.
-- **حساب کاربری اختیاری:** داخل برنامه ثبت‌نام یا وارد شو. اگر مدیر برای حسابت لینک سابسکریپشن Xray تنظیم کرده باشد، گروه «اشتراک من» خودکار اضافه و از پنل تازه می‌شود. بدون حساب هم کانفیگ تکی یا لینک سابسکریپشن خودت را دستی اضافه می‌کنی.
-- **پنل مدیریت:** مدیریت یوزرها، اشتراک هر کاربر، آدرس کانال تلگرام و اطلاع‌رسانی.
-- سرویس‌های رایگان: WireGuard/WARP، Firefox VPN، Psiphon، Tor، Opera، VPN Gate و VeePN؛ هر سرویس تکی هم کار می‌کند.
-- **Proxy chain:** اول سرویس رایگان وصل می‌شود، بعد کانفیگ V2Ray/Xray از داخل آن؛ آی‌پی خروجی همان آی‌پی سرور خودت است.
-- صفحهٔ دانلود: https://panel.vahidgheiby.cv/download.php
+- اندروید گوشی، تبلت و تلویزیون: فایل‌های universal و arm64-v8a (V8) و armeabi-v7a (V7).
+- ویندوز و لینوکس ۶۴ بیتی: نصاب ویندوز، `.deb` برای Ubuntu/Debian، AppImage و `.rpm`.
+- امکانات PattNG اضافه شد.
 - تلگرام: https://t.me/Bridge_solution و https://t.me/fcsignal_crypto
-- سازنده: وحید غیبی — https://vahidgheiby.ir — هیچ کانفیگی داخل برنامه هاردکد نشده است.
+- سازنده: وحید غیبی — https://vahidgheiby.ir
 
-نصاب ویندوز امضای دیجیتال ندارد و SmartScreen ممکن است هشدار بدهد. APK را کامل دانلود کن؛ دانلود ناقص ممکن است «package appears to be invalid» نشان بدهد.
+نصاب ویندوز امضای دیجیتال ندارد و SmartScreen ممکن است هشدار بدهد. APK را کامل دانلود کن؛ دانلود ناقص ممکن است «package appears to be invalid» نشان بدهد. فایل‌ها را با `SHA256SUMS.txt` بررسی کن.
+
+### منابع و اعتبار پروژه‌های پایه
+
+- PattNG: https://github.com/patterniha/PattNG
+- Bridge-Android: https://github.com/m4hdisa/Bridge-Android
+- Arman VPN: https://github.com/armanlife/arman-vpn-client
 
 </div>
