@@ -64,6 +64,25 @@ class FoxTest {
     }
 
     @Test
+    fun takenDashboardAndProxyPortsMoveToFreeInternalPorts() {
+        val config = JSONObject(
+            """{"dashboard":{"listen":"127.0.0.1:10820","enabled":true},"proxy":{"listen":"127.0.0.1:10810","country":"DE"}}""",
+        )
+        val occupied = setOf(10810, 10811, 10820, 10821)
+        val (updated, dashboardPort) = Fox.configWithFreePorts(
+            config,
+            dashboardFree = { it !in occupied },
+            proxyFree = { it !in occupied },
+        )
+        assertEquals(10822, dashboardPort)
+        assertEquals("127.0.0.1:10822", updated.getJSONObject("dashboard").getString("listen"))
+        assertTrue(updated.getJSONObject("dashboard").getBoolean("enabled"))
+        assertEquals("127.0.0.1:10812", updated.getJSONObject("proxy").getString("listen"))
+        assertEquals("DE", updated.getJSONObject("proxy").getString("country"))
+        assertEquals("127.0.0.1:20000", Fox.listenWithPort(null, 20000))
+    }
+
+    @Test
     fun firefoxVpnIsInTheConfigOnlyWhenChosenAndNeverInAuto() {
         val uuid = "b831381d-6324-4d53-ad4f-8cda48b30811"
         val servers = (0..1).map { "id$it" to ShareLink.parse("vless://$uuid@203.0.113.${it + 1}:443?security=tls&sni=s$it.example.com#S$it") }

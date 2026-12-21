@@ -170,7 +170,7 @@ Another free way in, for when WARP doesn't get through. On the **Servers** page 
 - **Location:** Recommended (Mozilla picks), or one of **33 countries** across Europe, the Americas, Asia, Africa and Oceania. **Test ping** shows each one's ping while you are connected.
 - **From Iran:** Mozilla refuses Iranian addresses, so the connection goes through a shared relay first.
 
-It runs through the core of [Arman VPN](https://github.com/armanlife/arman-vpn-client) (GPL-3.0), unmodified, as a separate program. Your password goes only to Mozilla. Bridge and Arman VPN are **not made, owned, sponsored or endorsed by Mozilla**, and Mozilla may stop this working at any time. Firefox and the Firefox logo are trademarks of the Mozilla Foundation.
+It runs through the License Vahid Mozilla core (GPL-3.0; source in Credits), unmodified, as a separate program. Your password goes only to Mozilla. Bridge is **not made, owned, sponsored or endorsed by Mozilla**, and Mozilla may stop this working at any time. Firefox and the Firefox logo are trademarks of the Mozilla Foundation.
 
 ---
 
@@ -242,7 +242,7 @@ Requires Node.js 22+ and Go 1.26+ on Windows (put `go` on PATH, or set `GO` to i
 
 ```bash
 npm install
-npm run fetch-core   # downloads sing-box, Xray, Aether, the Arman VPN core, the Per-App driver and the Iran rule-sets into resources/, builds bridge-perapp.exe
+npm run fetch-core   # downloads sing-box, Xray, Aether, the License Vahid Mozilla core, the Per-App driver and the Iran rule-sets into resources/, builds bridge-perapp.exe
 npm run dev          # run the app
 npm run dist         # build the installers into dist/
 ```

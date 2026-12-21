@@ -69,9 +69,44 @@ class ShareLinkTest {
     }
 
     @Test
-    fun unknownFingerprintBecomesChrome() {
-        val s = ShareLink.parse("vless://$uuid@example.com:443?security=tls&sni=example.com&fp=unsafe#fp")
-        assertEquals("chrome", s.outbound.getJSONObject("tls").getJSONObject("utls").getString("fingerprint"))
+    fun pattngAdvancedTlsUsesXray() {
+        val s = ShareLink.parse("vless://$uuid@example.com:443?security=tls&sni=example.com&fp=unsafe&cs=TLS_AES_128_GCM_SHA256%3ATLS_CHACHA20_POLY1305_SHA256&cp=X25519%2CP-256&esr=1#fp")
+        assertTrue(s.usesXray)
+        val tls = s.xray!!.getJSONObject("streamSettings").getJSONObject("tlsSettings")
+        assertEquals("unsafe", tls.getString("fingerprint"))
+        assertEquals("TLS_AES_128_GCM_SHA256:TLS_CHACHA20_POLY1305_SHA256", tls.getString("cipherSuites"))
+        assertEquals("X25519", tls.getJSONArray("curvePreferences").getString(0))
+        assertTrue(tls.getBoolean("enableSessionResumption"))
+    }
+
+    @Test
+    fun socksHttpAndWireguard() {
+        val socks = ShareLink.parse("socks5://user:pass@203.0.113.60:1080#SOCKS")
+        assertEquals("socks", socks.outbound.getString("type"))
+        assertEquals("5", socks.outbound.getString("version"))
+        assertEquals("user", socks.outbound.getString("username"))
+        val http = ShareLink.parse("https://user:pass@proxy.example.com:8443?sni=proxy.example.com#HTTPS")
+        assertEquals("http", http.outbound.getString("type"))
+        assertTrue(http.outbound.getJSONObject("tls").getBoolean("enabled"))
+        val wg = ShareLink.parse("wireguard://private%2Bkey%3D@wg.example.com:51820?publickey=public%2Bkey%3D&address=10.0.0.2%2F32&mtu=1280&reserved=1%2C2%2C3#WG")
+        assertTrue(wg.endpoint)
+        assertEquals("wireguard", wg.outbound.getString("type"))
+        assertEquals("private+key=", wg.outbound.getString("private_key"))
+        assertEquals(1280, wg.outbound.getInt("mtu"))
+        assertEquals(3, wg.outbound.getJSONArray("peers").getJSONObject(0).getJSONArray("reserved").getInt(2))
+        val conf = """
+            [Interface]
+            PrivateKey = private+key=
+            Address = 10.0.0.2/32
+            DNS = 1.1.1.1
+            [Peer]
+            PublicKey = public+key=
+            Endpoint = wg.example.com:51820
+            AllowedIPs = 0.0.0.0/0
+        """.trimIndent()
+        val imported = ShareLink.parse(ShareLink.extract(conf).single())
+        assertTrue(imported.endpoint)
+        assertEquals("wg.example.com", imported.host)
     }
 
     @Test
@@ -194,7 +229,7 @@ class ShareLinkTest {
     fun linksThatAreBroken() {
         val bad = listOf(
             "vless://$uuid@example.com:443?type=quic" to "not supported",
-            "wireguard://abc@example.com:51820" to "not supported",
+            "wireguard://abc@example.com:51820" to "publickey",
             "vmess://not-json" to "VMess",
             "vless://example.com:443" to "UUID",
             "vless://$uuid@example.com:99999" to "port",

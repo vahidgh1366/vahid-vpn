@@ -96,4 +96,54 @@ class UpdatesTest {
         assertEquals(listOf("Dashboard: a new look.", "Faster WARP."), Updates.notes(body, persian = false))
         assertEquals(listOf("داشبورد: ظاهر تازه."), Updates.notes(body, persian = true))
     }
+
+    @Test
+    fun privateReleaseNamesAndSumsAreChosenByAbi() {
+        val sums = JSONObject().put("name", "SHA256SUMS-android.txt").put("size", 300L)
+            .put("browser_download_url", "https://github.com/vahidgh1366/vahid-vpn/releases/download/v0.12.2/SHA256SUMS-android.txt")
+        val json = release(
+            "v0.12.2",
+            asset("Vahid-VPN-Bridge-Private-0.12.2-universal.apk", null),
+            asset("Vahid-VPN-Bridge-Private-0.12.2-armeabi-v7a.apk", null),
+            asset("Vahid-VPN-Bridge-Private-0.12.2-arm64-v8a.apk", null),
+            sums,
+        )
+        val info = Updates.parse(json, arm, "0.12.1")!!
+        assertEquals("Vahid-VPN-Bridge-Private-0.12.2-arm64-v8a.apk", info.assetName)
+        assertTrue(info.sumsUrl!!.endsWith("/SHA256SUMS-android.txt"))
+        // 32-bit phone gets v7; an unknown processor falls back to universal.
+        assertEquals("Vahid-VPN-Bridge-Private-0.12.2-armeabi-v7a.apk",
+            Updates.parse(json, listOf("armeabi-v7a"), "0.12.1")!!.assetName)
+        assertEquals("Vahid-VPN-Bridge-Private-0.12.2-universal.apk",
+            Updates.parse(json, listOf("riscv64"), "0.12.1")!!.assetName)
+        // Same version is not an update, whatever the assets.
+        assertNull(Updates.parse(json, arm, "0.12.2"))
+    }
+
+    @Test
+    fun sumsFileGivesTheChosenAssetsChecksum() {
+        val a = "a".repeat(64); val b = "B".repeat(64)
+        val text = "$a  Vahid-VPN-Bridge-Private-0.12.2-arm64-v8a.apk\n$b *Vahid-VPN-Bridge-Private-0.12.2-universal.apk\n"
+        assertEquals(a, Updates.shaFromSums(text, "Vahid-VPN-Bridge-Private-0.12.2-arm64-v8a.apk"))
+        assertEquals(b.lowercase(), Updates.shaFromSums(text, "Vahid-VPN-Bridge-Private-0.12.2-universal.apk"))
+        assertNull(Updates.shaFromSums(text, "missing.apk"))
+        assertNull(Updates.shaFromSums(text, ""))
+    }
+
+    @Test
+    fun laterSnoozesOnlyThatVersionForThreeDays() {
+        val now = 1_000_000_000_000L
+        assertTrue(Updates.snoozed("0.12.2", now - 60_000, "0.12.2", now))
+        assertFalse(Updates.snoozed("0.12.2", now - Updates.SNOOZE_MS - 1, "0.12.2", now))
+        assertFalse(Updates.snoozed("0.12.1", now - 60_000, "0.12.2", now))
+        assertFalse(Updates.snoozed(null, 0, "0.12.2", now))
+    }
+
+    @Test
+    fun versionTagsWithSuffixesStillCompare() {
+        assertTrue(Updates.isNewer("0.12.2", "0.12.1"))
+        assertFalse(Updates.isNewer("0.12.2", "0.12.2"))
+        val json = release("v0.12.3-android", asset("Vahid-VPN-Bridge-Private-0.12.3-arm64-v8a.apk", null))
+        assertEquals("0.12.3", Updates.parse(json, arm, "0.12.2")!!.version)
+    }
 }

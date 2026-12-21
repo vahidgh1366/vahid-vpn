@@ -122,6 +122,51 @@ class BoxConfigTest {
     }
 
     @Test
+    fun pattngProxyChainRoutingAndDns() {
+        val first = server(0)
+        val second = ShareLink.parse("socks5://203.0.113.70:1080#Second")
+        val xrayFinal = "chain" to ShareLink.parse("vless://$uuid@final.example.com:443?type=xhttp&security=tls&path=%2Fx#Final")
+        val wg = ShareLink.parse("wireguard://private%2Bkey%3D@wg.example.com:51820?publickey=public%2Bkey%3D&address=10.0.0.2%2F32#WG")
+        val input = BoxInput(
+            listOf(first, xrayFinal), "chain", listOf("id0"), false, null, null, null, null,
+            xrayPorts = mapOf("chain" to 20000), xrayAuth = LocalAccess(0, "xu", "xs"),
+            endpoints = listOf("wg" to JSONObject(wg.outbound.toString())),
+            extraOutbounds = listOf("chain-step1" to JSONObject(second.outbound.toString()).put("detour", "id0")),
+            selectableIds = setOf("id0", "wg", "chain"),
+            xrayChainPrevious = mapOf("chain" to "chain-step1"),
+            chainDialerPorts = mapOf("chain" to 20001),
+            chainDialerAuth = LocalAccess(0, "xu", "xs"),
+            directDomains = listOf("bank.example.ir"),
+            proxyDomains = listOf("video.example.com"),
+            remoteDns = "8.8.8.8",
+        )
+        val built = BoxConfig.build(input)
+        Configs.write("pattng-chain", built)
+        val c = JSONObject(built.json)
+        val outbounds = c.getJSONArray("outbounds").objects().associateBy { it.getString("tag") }
+        assertEquals(built.tags.getValue("id0"), outbounds.getValue(built.tags.getValue("chain-step1")).getString("detour"))
+        val choices = outbounds.getValue("proxy").getJSONArray("outbounds")
+        assertFalse((0 until choices.length()).any { choices.getString(it) == built.tags.getValue("chain-step1") })
+        assertEquals(built.tags.getValue("chain"), outbounds.getValue("proxy").getString("default"))
+        assertEquals("wireguard", c.getJSONArray("endpoints").getJSONObject(0).getString("type"))
+        val inbounds = c.getJSONArray("inbounds").objects().associateBy { it.getString("tag") }
+        assertEquals(20001, inbounds.getValue("chain-dialer-0").getInt("listen_port"))
+        val rules = c.getJSONObject("route").getJSONArray("rules").objects()
+        assertTrue(rules.any { it.optJSONArray("inbound")?.getString(0) == "chain-dialer-0" && it.optString("outbound") == built.tags.getValue("chain-step1") })
+        assertTrue(rules.any { it.optJSONArray("domain_suffix")?.getString(0) == "bank.example.ir" && it.optString("outbound") == "direct" })
+        assertTrue(rules.any { it.optJSONArray("domain_suffix")?.getString(0) == "video.example.com" && it.optString("outbound") == "proxy" })
+        assertEquals("8.8.8.8", c.getJSONObject("dns").getJSONArray("servers").getJSONObject(0).getString("server"))
+
+        val xrayConfig = Xray.config(
+            listOf(Xray.Entry(20000, xrayFinal.second.xray!!, dialerPort = 20001)),
+            "xu", "xs", dialerAuth = LocalAccess(0, "xu", "xs"),
+        )
+        val xOut = xrayConfig.getJSONArray("outbounds").objects().associateBy { it.getString("tag") }
+        assertEquals(20001, xOut.getValue("dialer-0").getJSONObject("settings").getInt("port"))
+        assertEquals("dialer-0", xOut.getValue("out-0").getJSONObject("streamSettings").getJSONObject("sockopt").getString("dialerProxy"))
+    }
+
+    @Test
     fun bridgesOwnProxyNeedsAPasswordAndUsesTheServer() {
         val c = JSONObject(Configs.build(listOf(server(0)), "id0").json)
         val inbound = c.getJSONArray("inbounds").objects().first { it.getString("tag") == "bridge-in" }
