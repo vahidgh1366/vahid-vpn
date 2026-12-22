@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability (private)
+    url: https://vahidgheiby.ir/
+    about: Do not open a public issue for security problems or leaked credentials.
+  - name: Server/sales panel (separate)
+    url: https://t.me/Fcsignal_airdrop
+    about: The panel is not in this repository; contact the maintainer.

@@ -1,0 +1,68 @@
+# Windows 32-bit (ia32/x86): same app, ia32 cores from resources-win32.
+# Standalone copy of electron-builder.yml (extends would merge extraResources
+# and leak x64 cores in). Keep in sync with electron-builder.yml.
+# Helpers with no official ia32 core (Aether/Psiphon, Fox, Google relay) are
+# absent and the app says so; see resources-win32/*/UNAVAILABLE-32BIT.txt.
+appId: ir.vahidgheiby.vahid-vpn-bridge-private
+productName: Vahid VPN Bridge Private
+directories:
+  output: dist
+files:
+  - out/main/**/*
+  - out/preload/**/*
+  - out/renderer/**/*
+  - package.json
+electronLanguages:
+  - en-US
+  - fa
+compression: maximum
+afterPack: build/afterPack.cjs
+win:
+  target:
+    - nsis
+  icon: resources/icon.png
+  requestedExecutionLevel: asInvoker
+  # Icon/version are set by build/afterPack.cjs (resedit) so the Windows installer builds on Linux without wine.
+  signAndEditExecutable: false
+  extraResources:
+    - from: resources-win32
+      to: .
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  include: build/installer.nsh
+  shortcutName: Vahid VPN Bridge Private
+  artifactName: Vahid-VPN-Bridge-Private-Setup-${version}-windows-x86.${ext}
+linux:
+  executableName: vahid-vpn-bridge-private
+  target:
+    - deb
+    - AppImage
+    - rpm
+    - pacman
+  icon: resources/icon.png
+  category: Network
+  synopsis: "Vahid VPN Bridge Private by Vahid Gheiby - free services, own configs, Proxy Chain"
+  description: |
+    Vahid VPN Bridge Private (creator: Vahid Gheiby / وحید غیبی, vahidgheiby.ir).
+    Free services, your own V2Ray/Xray/sing-box configs and subscriptions,
+    Proxy Chain (free first, then your personal config; exit IP is your server),
+    default chain config and speed test. No personal config is hardcoded.
+    Channels: https://t.me/Bridge_solution and https://t.me/fcsignal_crypto
+    Based on Bridge (GPL-3.0).
+  maintainer: "Vahid Gheiby <https://vahidgheiby.ir>"
+  vendor: "Vahid Gheiby"
+  extraResources:
+    - from: resources-linux
+      to: .
+  artifactName: Vahid-VPN-Bridge-Private-${version}-linux-${arch}.${ext}
+deb:
+  afterInstall: build/linux-after-install.sh
+rpm:
+  afterInstall: build/linux-after-install.sh
+appImage:
+  artifactName: Vahid-VPN-Bridge-Private-${version}-linux-${arch}.AppImage
+pacman:
+  artifactName: Vahid-VPN-Bridge-Private-${version}-linux-${arch}.pkg.tar.zst

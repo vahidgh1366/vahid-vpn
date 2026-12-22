@@ -1,0 +1,31 @@
+# Build outputs and fetched cores — never commit binaries or secrets
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.pem.key
+local.properties
+.env
+.env.*
+!.env.example
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/libs/
+android/app/src/main/jniLibs/
+android/app/src/main/assets/tor/
+android/app/src/main/assets/rules/
+android/app/src/main/assets/licenses/
+desktop/node_modules/
+desktop/out/
+desktop/dist/
+desktop/resources-win/
+desktop/resources-linux/
+desktop/.fetch-tmp/
+desktop/*.tsbuildinfo
+# Commercial font: bundled under the owner's license, never published
+desktop/src/renderer/public/fonts/yekan-bakh/
+*.log
+.DS_Store

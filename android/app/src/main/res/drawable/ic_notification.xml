@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Winged V with orbit ring: the monochrome form of the launcher icon, for the
+     notification small icon and the quick-settings tile, which Android tints. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Orbit ring around the V -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M14,62 C20,82 42,90 64,84 C82,79 92,68 90,54" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M30,34 C44,20 68,16 82,24" />
+    <!-- V stem -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M13,20 L30,20 L51,69 L44,82 Z" />
+    <!-- Wing blades -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M57,79 C53,52 61,29 84,12 C81,39 72,63 62,81 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M64,81 C64,58 74,41 91,32 C87,55 79,72 68,83 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M72,83 C76,68 84,59 93,54 C89,69 82,78 74,85 Z" />
+</vector>
