@@ -16,7 +16,7 @@
 اول جواب ندهد، برنامه خودش بقیه را امتحان می‌کند.
 
 - تلگرام: [t.me/Bridge_solution](https://t.me/Bridge_solution) (کانال Bridge) ·
-  [t.me/fcsignal_crypto](https://t.me/fcsignal_crypto) (کانال وحید)
+  [t.me/no_filterinternet](https://t.me/no_filterinternet) (کانال وحید)
 - یوتیوب: [Crypto Masterclass](https://www.youtube.com/@Crypto.Masterclass)
 - دانلود: [GitHub Releases](https://github.com/vahidgh1366/vahid-vpn/releases/latest)
   — APKهای universal و arm64-v8a (V8) و armeabi-v7a (V7)، نصاب ویندوز x64 و
