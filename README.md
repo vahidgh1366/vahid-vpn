@@ -20,7 +20,7 @@ connects first, your personal config connects through it, and the final exit IP 
 your own server's. If the first hop fails, the app tries the others by itself.
 
 - Telegram: [t.me/Bridge_solution](https://t.me/Bridge_solution) (Bridge channel) ·
-  [t.me/fcsignal_crypto](https://t.me/fcsignal_crypto) (Vahid's channel)
+  [t.me/no_filterinternet](https://t.me/no_filterinternet) (Vahid's channel)
 - YouTube: [Crypto Masterclass](https://www.youtube.com/@Crypto.Masterclass)
 - Downloads: [GitHub Releases](https://github.com/vahidgh1366/vahid-vpn/releases/latest)
   — Android universal / arm64-v8a (V8) / armeabi-v7a (V7) APKs, Windows x64
