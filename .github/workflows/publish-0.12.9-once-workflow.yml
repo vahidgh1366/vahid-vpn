@@ -1,0 +1,137 @@
+name: Publish v0.12.9 open-source (one-shot purge + release)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-release.yml']
+permissions:
+  contents: write
+concurrency: publish-0-12-9-once
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      STAGING_BASE: https://downloads.vahidgheiby.cv/v0129-6deb64dfc398bd48ae0fc01f0215dded
+      TREE_SHA256: 1b8cac8292dba4744e84763823f81627b53d7ed46c5d5c75e489e867e69091f8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Snapshot releases, tags, branches, forks
+        run: |
+          set -e
+          gh api "repos/${{ github.repository }}" --jq '{forks:.forks_count,stars:.stargazers_count,default_branch:.default_branch}'
+          gh release list --limit 50
+          gh release list --limit 50 --json tagName --jq '.[].tagName' > /tmp/tags-before.txt
+          : > /tmp/assets-before.txt
+          while read -r tag; do
+            [ -n "$tag" ] || continue
+            gh release view "$tag" --json tagName,name,assets --jq '{tag:.tagName,name:.name,assets:[.assets[].name]}' | tee -a /tmp/assets-before.txt
+          done < /tmp/tags-before.txt
+          git branch -r; git tag -l; git ls-remote origin
+      - name: Download and verify clean tree and all 13 assets
+        run: |
+          set -e
+          curl -fsSL -o /tmp/clean-tree.tar.gz "$STAGING_BASE/clean-tree.tar.gz"
+          echo "$TREE_SHA256  /tmp/clean-tree.tar.gz" | sha256sum -c -
+          mkdir -p /tmp/clean-tree && tar -xzf /tmp/clean-tree.tar.gz -C /tmp/clean-tree
+          cd /tmp/clean-tree
+          test -f README.md && test -f README.fa.md && test -f LICENSE
+          test -d android && test -d desktop
+          bad=$(find . -type d \( -name panel -o -name private -o -name server-wizard -o -name download-page \) -print)
+          bad2=$(find . -type f \( -name '*.keystore' -o -name '*.jks' -o -name '*.p12' -o -name '.env' \) -print)
+          if [ -n "$bad$bad2" ]; then echo "Forbidden paths:"; echo "$bad"; echo "$bad2"; exit 1; fi
+          if grep -rInP --exclude=warptest.ts --exclude=purge-history.yml 'panel\.(?!example\.com)[a-z0-9.-]+\.(cv|ir|com)|BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|[?&]identity=[A-Za-z0-9._~+/=-]{8,}' . ; then
+            echo "Forbidden string in clean tree"; exit 1
+          fi
+          echo "clean tree files: $(find . -type f | wc -l)"
+          mkdir -p /tmp/assets && cd /tmp/assets
+          for file in \
+            Vahid-VPN-Bridge-Private-0.12.9-universal.apk \
+            Vahid-VPN-Bridge-Private-0.12.9-arm64-v8a.apk \
+            Vahid-VPN-Bridge-Private-0.12.9-armeabi-v7a.apk \
+            Vahid-VPN-Bridge-Private-Setup-0.12.9-windows-x64.exe \
+            Vahid-VPN-Bridge-Private-Setup-0.12.9-windows-x86.exe \
+            Vahid-VPN-Bridge-Private-0.12.9-linux-amd64.deb \
+            Vahid-VPN-Bridge-Private-0.12.9-linux-x86_64.rpm \
+            Vahid-VPN-Bridge-Private-0.12.9-linux-x86_64.pkg.tar.zst \
+            Vahid-VPN-Bridge-Private-0.12.9-linux-x86_64.AppImage \
+            Vahid-VPN-Bridge-Private-0.12.9-linux-x86_64-portable.tar.gz \
+            Vahid-VPN-Bridge-Private-Android-Guide-fa.md \
+            vahid-vpn-icon-1024.png \
+            SHA256SUMS.txt
+          do curl -fsSL -o "$file" "$STAGING_BASE/$file"; done
+          sha256sum -c SHA256SUMS.txt
+          ls -l; echo "asset count: $(ls | wc -l)"
+      - name: Orphan-commit clean tree, force-push main, move all tags, delete other branches
+        run: |
+          set -e
+          git config user.name "vahidgh1366"
+          git config user.email "163407927+vahidgh1366@users.noreply.github.com"
+          git tag -l > /tmp/all-tags.txt
+          cat /tmp/all-tags.txt
+          git checkout --orphan clean-open-source
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a /tmp/clean-tree/. .
+          git add -A
+          git commit -m "Bridge VPN Vahid — open-source app (Android + desktop, GPL-3.0-or-later)"
+          echo "orphan commit: $(git rev-parse HEAD)"
+          git push --force origin clean-open-source:main
+          while read -r tag; do
+            [ -n "$tag" ] || continue
+            git tag -f "$tag"
+            git push --force origin "refs/tags/$tag"
+          done < /tmp/all-tags.txt
+          git ls-remote origin
+      - name: Sanitize v0.10.0 release body
+        run: |
+          set -e
+          if gh release view v0.10.0 >/dev/null 2>&1; then
+            gh release edit v0.10.0 --notes-file /tmp/clean-tree/docs/release-notes-v0.10.0-sanitized.md
+          fi
+      - name: Create or update v0.12.9 release as Latest
+        run: |
+          set -e
+          title="Bridge VPN Vahid — Chain Proxy Xray v0.12.9 (Android/TV/Tablet + Windows/Linux)"
+          notes=/tmp/clean-tree/docs/release-notes-0.12.9.md
+          if gh release view v0.12.9 >/dev/null 2>&1; then
+            gh release upload v0.12.9 /tmp/assets/* --clobber
+            gh release edit v0.12.9 --title "$title" --notes-file "$notes" --latest
+          else
+            gh release create v0.12.9 /tmp/assets/* --title "$title" --notes-file "$notes" --target main --latest
+          fi
+      - name: Verify releases, assets, latest
+        run: |
+          set -e
+          gh release list --limit 50
+          : > /tmp/assets-after.txt
+          while read -r tag; do
+            [ -n "$tag" ] || continue
+            gh release view "$tag" --json tagName,assets --jq '{tag:.tagName,assets:[.assets[].name]}' | tee -a /tmp/assets-after.txt
+          done < /tmp/tags-before.txt
+          python3 - <<'PY'
+          import json,sys
+          def load(p):
+              out={}
+              for line in open(p):
+                  if line.strip():
+                      d=json.loads(line); out[d['tag']]=sorted(d['assets'])
+              return out
+          before,after=load('/tmp/assets-before.txt'),load('/tmp/assets-after.txt')
+          bad={t:(before[t],after.get(t)) for t in before if after.get(t)!=before[t]}
+          if bad: print("ASSET MISMATCH",bad); sys.exit(1)
+          print("Old releases/assets preserved:",sorted(before))
+          PY
+          gh release view v0.12.9 --json tagName,name,isLatest,url,assets --jq '{tag:.tagName,name:.name,latest:.isLatest,url:.url,assets:[.assets[]|{name:.name,size:.size}]}'
+          gh api "repos/${{ github.repository }}/releases/latest" --jq '{tag:.tag_name,id:.id,assets:(.assets|length)}'
+          git ls-remote origin
+      - name: Delete every other branch (including this trigger branch)
+        run: |
+          set -e
+          git fetch origin --prune
+          for b in $(git branch -r | sed 's|origin/||' | grep -v 'HEAD' | grep -v '^main$' | grep -v '^clean-open-source$' || true); do
+            git push origin --delete "$b" || true
+          done
+          git ls-remote origin
