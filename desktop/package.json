@@ -48,7 +48,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "country-flag-icons": "1.6.20",
-    "electron": "38.8.6",
+    "electron": "45.8.2",
     "electron-builder": "26.0.20",
     "electron-vite": "4.0.1",
     "lucide-react": "1.57.0",
