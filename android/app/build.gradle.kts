@@ -120,7 +120,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     // QR codes: ZXing (Apache-2.0) draws them, and its Android screen reads them with the camera.
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.5.4")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") { isTransitive = false }
     // Country flags: the Windows app's SVGs (country-flag-icons, MIT) in assets/flags, drawn with AndroidSVG (Apache-2.0).
     implementation("com.caverock:androidsvg-aar:1.4")
