@@ -69,7 +69,7 @@ Android گوشی/تبلت/تلویزیون (universal + arm64-v8a + armeabi-v7a)
 
 ### منابع و اعتبار پروژه‌های پایه
 - PattNG: https://github.com/patterniha/PattNG (patterniha)
-- Decoy222: @parsa222
+- Decoy222
 - Bridge-Android: https://github.com/m4hdisa/Bridge-Android
 - Bridge-app: https://github.com/m4hdisa/Bridge-app
 
@@ -105,4 +105,4 @@ Map/route animation runs only while connected; lower CPU and RAM use. Yekan Bakh
 No macOS/iOS package (see Downloads). Shifter Web Proxy is a browser-tab proxy only, not a system VPN; Residential needs your own Shifter Residential account/credentials. Windows 32-bit lacks official ia32 cores for Aether/Psiphon, the Fox core and the Google relay — use the 64-bit build for them.
 
 ### Sources / credits
-PattNG (patterniha), Decoy222 (@parsa222), Bridge-Android and Bridge-app (m4hdisa). App source is public in this repository under GPL-3.0-or-later; the server panel, its installer, the download page and private configs are separate and not included.
+PattNG (patterniha), Decoy222, Bridge-Android and Bridge-app (m4hdisa). App source is public in this repository under GPL-3.0-or-later; the server panel, its installer, the download page and private configs are separate and not included.

@@ -19,8 +19,9 @@ subscription groups. Its signature feature is **Proxy Chain**: a free service
 connects first, your personal config connects through it, and the final exit IP is
 your own server's. If the first hop fails, the app tries the others by itself.
 
-- Telegram: [t.me/Bridge_solution](https://t.me/Bridge_solution) (Bridge channel) ·
-  [t.me/no_filterinternet](https://t.me/no_filterinternet) (Vahid's channel)
+- Telegram: [t.me/no_filterinternet](https://t.me/no_filterinternet) (VPN channel,
+  «اینترنت برای همه یا هیچکس») · [t.me/fcsignal_crypto](https://t.me/fcsignal_crypto)
+  (signals channel, «سیگنال و رمز ارز رایگان»)
 - YouTube: [Crypto Masterclass](https://www.youtube.com/@Crypto.Masterclass)
 - Downloads: [GitHub Releases](https://github.com/vahidgh1366/vahid-vpn/releases/latest)
   — Android universal / arm64-v8a (V8) / armeabi-v7a (V7) APKs, Windows x64
@@ -64,7 +65,38 @@ only after a real request has left through your config. Note: Mozilla only passe
 ports 80/443/8080/8443, so a personal config on another port (e.g. 444) cannot go
 through Firefox; the app puts Firefox last in the chain queue in that case.
 
-## v0.12.9 — PattNG v2.4.7-P84 alignment
+## v0.13.0 — Aether/Chain fix, Shifter, new desktop & Android UI
+
+Everything since v0.12.9 in one release. Full bilingual notes:
+[docs/release-notes-0.13.0.md](docs/release-notes-0.13.0.md).
+
+- **Aether / Proxy Chain fixed:** single Aether (Free WARP) connect and Chain
+  mode (free service first, then your config; exit IP is your server's)
+  re-checked and fixed; chain tick off = single connect. Same three default
+  Aether profiles as 0.12.9; your configs/subscriptions are untouched.
+- **Cores:** Xray-core **v26.12.22**; feature set aligned with
+  **PattNG v2.4.7-P85**.
+- **Shifter (honest limits):** new Shifter tab; Shifter is selectable like
+  the other services and uses the main connect button. The free **Web Proxy**
+  needs no account but is a **browser-tab proxy only** — not a system VPN and
+  it does not carry other apps' traffic. The **Residential** card needs your
+  own Shifter Residential account/credentials (paid plan); none are bundled
+  and without them it does not connect — the app says so instead of faking it.
+- **Desktop:** new UI mirroring mobile, animated world map/globe with origin
+  country coloured separately, **Light/Dark/System theme**, **system tray**,
+  **in-app update** from GitHub Releases, auto-start off by default, scroll
+  and resize fixes, correct origin country, consistent icon, CPU optimisation,
+  embedded Persian font (Yekan Bakh).
+- **Android:** new UI with animated map, Light/Dark/System theme, speed test
+  fixed, in-app Web Proxy (browser tab only), first-install popup with both
+  channels, embedded Persian font.
+- **Channels:** [@no_filterinternet](https://t.me/no_filterinternet) (VPN) and
+  [@fcsignal_crypto](https://t.me/fcsignal_crypto) (signals).
+- macOS/iOS: still no ready package (no darwin cores/Mac here, no IPA without
+  Xcode + paid Apple Developer + NetworkExtension approval); the developer
+  handoff package was updated to 0.13.0. See Honest gaps below.
+
+## v0.12.9 — PattNG v2.4.7-P84 alignment (previous release)
 
 PattNG features have been added, aligned with **PattNG v2.4.7-P84**
 ([patterniha/PattNG](https://github.com/patterniha/PattNG), credited below).
@@ -170,7 +202,7 @@ credential; these are public endpoint profiles, not subscriptions.
 ### Honest gaps
 
 - **Decoy222:** the `dialMode=Decoy222.auto.chatgpt.com` value is preserved and
-  credited to **@parsa222**, but the bundled official Xray/Aether cores do not
+  listed as a source, but the bundled official Xray/Aether cores do not
   include the Decoy222 engine, so it may be ignored; it is not claimed active.
 - **Fingerprints:** Chrome and Chrome-PQ run as themselves in the bundled
   Aether core. Other values (including Go) are preserved verbatim in the profile
@@ -216,7 +248,7 @@ docs/       release notes, panel-integration contract, upstream READMEs
 .github/    CI, release and history-purge workflows, issue templates, FUNDING
 ```
 
-Runtime cores (sing-box, Xray, Aether/Psiphon, Arman/Firefox core, Tor, free-ways
+Runtime cores (sing-box, Xray, Aether/Psiphon, Firefox core, Tor, free-ways
 helpers, geo rule-sets) are **not committed as binaries**; the fetch scripts
 download/build them from their upstream releases and verify hashes where
 upstream publishes them. The commercial Yekan Bakh font is likewise not
@@ -300,16 +332,15 @@ account sign-in against your own panel, is fully open source above.
 
 - **PattNG** — [patterniha/PattNG](https://github.com/patterniha/PattNG) by
   patterniha (GPL-3.0); feature set and link formats aligned with
-  **PattNG v2.4.7-P84**. PattNG is a fork of
+  **PattNG v2.4.7-P85** (0.13.0; previously v2.4.7-P84). PattNG is a fork of
   [v2rayNG](https://github.com/2dust/v2rayNG) by 2dust (GPL-3.0).
-- **Decoy222** — SNI-spoofing dialMode credited to **@parsa222** (value
+- **Decoy222** — SNI-spoofing dialMode listed as a source (value
   preserved; engine not bundled, see Honest gaps).
 - **Bridge** — [m4hdisa/Bridge-Android](https://github.com/m4hdisa/Bridge-Android)
   and [m4hdisa/Bridge-app](https://github.com/m4hdisa/Bridge-app) (GPL-3.0),
   the base this app is built on. Upstream READMEs are kept in
   [docs/upstream/](docs/upstream/).
-- **Arman VPN** — [armanlife/arman-vpn-client](https://github.com/armanlife/arman-vpn-client)
-  (GPL-3.0), the unofficial Firefox VPN core, used unmodified. This app is not
+- The unofficial Firefox VPN core is used unmodified. This app is not
   made or endorsed by Mozilla; Firefox is a Mozilla Foundation trademark.
 - Cores and data fetched at build time keep their own licenses: sing-box,
   Xray-core, Aether + Psiphon tunnel core, Tor/lyrebird, Iran sing-box
@@ -331,4 +362,4 @@ redact first (the in-app crash report already does this for you).
 ## License
 
 GPL-3.0-or-later — full text in [LICENSE](LICENSE). Based on Bridge-Android /
-Bridge-app and Arman VPN (GPL-3.0); PattNG-aligned features credited above.
+Bridge-app (GPL-3.0); PattNG-aligned features credited above.

@@ -15,8 +15,9 @@
 کانفیگ شخصی از داخل آن وصل می‌شود و خروجی نهایی آی‌پی سرور شخصی است؛ اگر سرویس
 اول جواب ندهد، برنامه خودش بقیه را امتحان می‌کند.
 
-- تلگرام: [t.me/Bridge_solution](https://t.me/Bridge_solution) (کانال Bridge) ·
-  [t.me/no_filterinternet](https://t.me/no_filterinternet) (کانال وحید)
+- تلگرام: [t.me/no_filterinternet](https://t.me/no_filterinternet) (کانال VPN،
+  «اینترنت برای همه یا هیچکس») · [t.me/fcsignal_crypto](https://t.me/fcsignal_crypto)
+  (کانال سیگنال، «سیگنال و رمز ارز رایگان»)
 - یوتیوب: [Crypto Masterclass](https://www.youtube.com/@Crypto.Masterclass)
 - دانلود: [GitHub Releases](https://github.com/vahidgh1366/vahid-vpn/releases/latest)
   — APKهای universal و arm64-v8a (V8) و armeabi-v7a (V7)، نصاب ویندوز x64 و
@@ -54,7 +55,38 @@ chain؛ خروجی آی‌پی سرور خودت است: گوشی ← سرویس
 80/443/8080/8443 را عبور می‌دهد؛ کانفیگ روی پورت دیگری (مثل 444) از داخل
 Firefox جواب نمی‌دهد و برنامه در آن حالت Firefox را آخر صف chain می‌گذارد.
 
-## نسخهٔ 0.12.9 — هماهنگ با PattNG v2.4.7-P84
+## نسخهٔ 0.13.0 — اصلاح Aether/Chain، شیفتر، رابط جدید دسکتاپ و اندروید
+
+همهٔ تغییرات از نسخهٔ 0.12.9 تا امروز در یک نسخه. یادداشت کامل دوزبانه:
+[docs/release-notes-0.13.0.md](docs/release-notes-0.13.0.md)
+
+- **اصلاح Aether و Proxy Chain:** اتصال تکی Aether ‏(Free WARP) و حالت زنجیره‌ای
+  (اول سرویس رایگان، بعد کانفیگ شخصی؛ خروجی آی‌پی سرور شما) بررسی و اصلاح شد؛
+  تیک زنجیره خاموش = اتصال تکی. همان سه کانفیگ پیش‌فرض 0.12.9 سر جایشان است و
+  کانفیگ و اشتراک شما دست نمی‌خورد.
+- **هسته‌ها:** ‏Xray-core نسخهٔ **v26.12.22** و هماهنگی امکانات با
+  **PattNG v2.4.7-P85**.
+- **Shifter با محدودیت شفاف:** تب Shifter اضافه شد؛ مثل بقیهٔ سرویس‌ها قابل
+  انتخاب است و از دکمهٔ اصلی اتصال استفاده می‌کند. **Web Proxy** رایگان بدون
+  حساب کار می‌کند ولی فقط **پروکسی تب مرورگر** است، نه VPN سیستمی و ترافیک
+  بقیهٔ برنامه‌ها را رد نمی‌کند. کارت **Residential** به حساب و مشخصات
+  Residential خودتان در Shifter (پلن پولی) نیاز دارد؛ هیچ مشخصات آماده‌ای داخل
+  برنامه نیست و بدون آن وصل نمی‌شود و برنامه همین را می‌گوید.
+- **دسکتاپ:** رابط جدید هم‌شکل موبایل، نقشهٔ متحرک جهان با رنگ جدا برای کشور
+  مبدأ، **تم روشن/تیره/سیستمی**، **آیکن سینی سیستم**، **به‌روزرسانی داخل
+  برنامه** از GitHub Releases، اجرای خودکار پیش‌فرض خاموش، اصلاح اسکرول و
+  تغییر اندازهٔ پنجره، تشخیص درست کشور مبدأ، آیکن یکدست، بهینه‌سازی مصرف CPU
+  و فونت فارسی Yekan Bakh.
+- **اندروید:** رابط جدید با نقشهٔ متحرک، تم روشن/تیره/سیستمی، اصلاح تست سرعت،
+  Web Proxy داخل برنامه (فقط تب مرورگر)، پاپ‌آپ اولین نصب با هر دو کانال و
+  فونت فارسی درست.
+- **کانال‌ها:** [@no_filterinternet](https://t.me/no_filterinternet) کانال VPN و
+  [@fcsignal_crypto](https://t.me/fcsignal_crypto) کانال سیگنال.
+- مک/آیفون: هنوز پکیج آماده نیست (هستهٔ darwin و مک اینجا نیست؛ IPA بدون Xcode
+  و حساب پولی Apple Developer و تأیید NetworkExtension ساخته نمی‌شود)؛ بستهٔ
+  تحویل به Developer برای 0.13.0 به‌روز شد. بخش محدودیت‌های صادقانه را ببین.
+
+## نسخهٔ 0.12.9 — هماهنگ با PattNG v2.4.7-P84 (نسخهٔ قبلی)
 
 امکانات PattNG اضافه شد، هماهنگ با **PattNG v2.4.7-P84**
 ([patterniha/PattNG](https://github.com/patterniha/PattNG)؛ اعتبار در ادامه).
@@ -157,8 +189,7 @@ Aether (irancell 2) و فرم‌های قدیمی King) با همین سه جا�
 
 ### محدودیت‌های صادقانه
 
-- **Decoy222:** مقدار `dialMode=Decoy222.auto.chatgpt.com` حفظ می‌شود و اعتبارش
-  با **@parsa222** است، ولی هسته‌های رسمی Xray/Aether همراه برنامه موتور
+- **Decoy222:** مقدار `dialMode=Decoy222.auto.chatgpt.com` حفظ می‌شود و در منابع آمده است، ولی هسته‌های رسمی Xray/Aether همراه برنامه موتور
   Decoy222 را ندارند و ممکن است نادیده گرفته شود؛ فعال بودنش ادعا نمی‌شود.
 - **فینگرپرینت‌ها:** Chrome و Chrome-PQ در هستهٔ Aether همراه برنامه خودشان
   اجرا می‌شوند. بقیهٔ مقدارها (از جمله Go) عیناً در پروفایل حفظ و با هشدار
@@ -200,7 +231,7 @@ docs/       یادداشت نسخه‌ها، قرارداد اتصال پنل، 
 .github/    گردش‌کارهای CI و ریلیز و پاک‌سازی تاریخچه، قالب ایشو، FUNDING
 ```
 
-هسته‌های اجرایی (sing-box و Xray و Aether/Psiphon و هستهٔ Arman/Firefox و Tor و
+هسته‌های اجرایی (sing-box و Xray و Aether/Psiphon و هستهٔ Firefox و Tor و
 ابزارهای راه‌های رایگان و rule-setهای geo) **به‌صورت باینری کامیت نمی‌شوند**؛
 اسکریپت‌های fetch آن‌ها را از ریلیزهای بالادستی دانلود/ساخته و هرجا بالادست
 هش منتشر کرده بررسی می‌کنند. فونت تجاری Yekan Bakh هم کامیت نمی‌شود (دسکتاپ به
@@ -282,17 +313,15 @@ npm run dist:win
 ## اعتبار پروژه‌های پایه
 
 - **PattNG** — [patterniha/PattNG](https://github.com/patterniha/PattNG) ساختهٔ
-  patterniha ‏(GPL-3.0)؛ امکانات و قالب لینک‌ها هماهنگ با **PattNG v2.4.7-P84**.
+  patterniha ‏(GPL-3.0)؛ امکانات و قالب لینک‌ها هماهنگ با **PattNG v2.4.7-P85** (نسخهٔ 0.13.0؛ قبلاً v2.4.7-P84).
   ‏PattNG فورک [v2rayNG](https://github.com/2dust/v2rayNG) ساختهٔ 2dust ‏(GPL-3.0) است.
-- **Decoy222** — مقدار dialMode ضد SNI با اعتبار **@parsa222** (مقدار حفظ
+- **Decoy222** — مقدار dialMode ضد SNI  (مقدار حفظ
   می‌شود؛ موتورش همراه برنامه نیست — محدودیت‌های صادقانه را ببین).
 - **Bridge** — [m4hdisa/Bridge-Android](https://github.com/m4hdisa/Bridge-Android)
   و [m4hdisa/Bridge-app](https://github.com/m4hdisa/Bridge-app) ‏(GPL-3.0)، پایهٔ
   این برنامه. READMEهای بالادستی در [docs/upstream/](docs/upstream/) نگه داشته شده‌اند.
-- **Arman VPN** — [armanlife/arman-vpn-client](https://github.com/armanlife/arman-vpn-client)
-  ‏(GPL-3.0)، هستهٔ غیررسمی Firefox VPN، بدون تغییر استفاده شده است. این برنامه
-  ساختهٔ Mozilla نیست و مورد تأیید آن هم نیست؛ Firefox نشان تجاری Mozilla
-  Foundation است.
+- هستهٔ غیررسمی Firefox VPN بدون تغییر استفاده شده است. این برنامه ساختهٔ
+  Mozilla نیست و مورد تأیید آن هم نیست؛ Firefox نشان تجاری Mozilla Foundation است.
 - هسته‌ها و داده‌هایی که زمان بیلد گرفته می‌شوند لایسنس خودشان را دارند:
   sing-box و Xray-core و Aether و Psiphon tunnel core و Tor/lyrebird و
   rule-setهای ایران و فونت‌های Geist/Vazirmatn ‏(OFL). نسخه و منبع دقیق در بخش
@@ -313,6 +342,6 @@ npm run dist:win
 ## لایسنس
 
 GPL-3.0-or-later — متن کامل در [LICENSE](LICENSE). بر پایهٔ Bridge-Android و
-Bridge-app و Arman VPN ‏(GPL-3.0)؛ امکانات هماهنگ با PattNG با اعتبار بالا.
+Bridge-app ‏(GPL-3.0)؛ امکانات هماهنگ با PattNG با اعتبار بالا.
 
 </div>

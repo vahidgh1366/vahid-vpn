@@ -35,7 +35,7 @@ credentials, a main-menu card and backup/restore by clipboard or file.
 Settings the bundled desktop core cannot execute are labelled **Stored only** —
 kept in the profile, never claimed as active. The same honesty applies to
 Aether exit-node/Tor/fingerprint/dialMode fields: preserved, executed only
-where the bundled core supports them. Decoy222 (by @parsa222) is credited;
+where the bundled core supports them. Decoy222 is listed among the sources;
 no Decoy222 engine is claimed.
 
 Packages: Windows x64 and x86 installers

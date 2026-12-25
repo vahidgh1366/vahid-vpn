@@ -44,7 +44,7 @@ On upgrade, untouched previous defaults (All/Hamrah, Aether (irancell), Aether (
 App source (Android + desktop) is public in this repository under GPL-3.0-or-later. The server/sales panel, installer/wizard, download page and private configs are separate and not included; public builds use `panel.example.com` and no profile identity (build-time injection for maintainer/self-hoster builds). The panel is available separately with customization via https://vahidgheiby.ir/ or Telegram https://t.me/Fcsignal_airdrop
 
 ### Honest gaps
-- **Decoy222:** the dialMode value is preserved and credited to @parsa222, but the bundled official Xray/Aether cores do not include the Decoy222 engine, so it may be ignored; it is not claimed active.
+- **Decoy222:** the dialMode value is preserved and listed as a source, but the bundled official Xray/Aether cores do not include the Decoy222 engine, so it may be ignored; it is not claimed active.
 - **Fingerprints:** Chrome and Chrome-PQ run as themselves in the bundled Aether core. Other values (including Go) are preserved verbatim in the profile and shown with a warning, but currently run as Chrome.
 - exit-node supports freedom/direct and a chosen server; other exit-node forms are not faked. Some Aether modes still depend on the operator/network and can only be proven on a real phone/line.
 - **macOS:** no package in this release. There are no macOS (darwin) builds of the bundled cores here, no Mac to sign/notarize or verify on, and an Electron package carrying Linux cores would not run — so none was shipped.
@@ -52,7 +52,7 @@ App source (Android + desktop) is public in this repository under GPL-3.0-or-lat
 
 ### Sources / credits
 - PattNG: https://github.com/patterniha/PattNG (patterniha)
-- Decoy222: @parsa222
+- Decoy222
 - Bridge-Android: https://github.com/m4hdisa/Bridge-Android
 - Arman VPN: https://github.com/armanlife/arman-vpn-client
 
@@ -100,7 +100,7 @@ App source (Android + desktop) is public in this repository under GPL-3.0-or-lat
 - **ویندوز ۳۲ بیتی:** هسته‌های رسمی ia32 (‏sing-box، ‏Xray، ‏Tor، ‏MasterDnsVPN و Windows Packet Filter نسخهٔ x86). برای Aether/Psiphon، هستهٔ Fox و Google relay هستهٔ رسمی ویندوز ۳۲ بیتی نیست، پس در بیلد ۳۲ بیتی غایب‌اند و برنامه همین را می‌گوید؛ کانفیگ شخصی، Policy group و Proxy Chain آنجا کار می‌کنند. برای Free WARP و Psiphon و Firefox VPN و Google relay بیلد ۶۴ بیتی را بگیر.
 
 ### محدودیت‌های صادقانه
-- **Decoy222:** مقدار dialMode حفظ می‌شود و اعتبارش با @parsa222 است، ولی هسته‌های رسمی Xray/Aether همراه برنامه موتور Decoy222 را ندارند و ممکن است نادیده گرفته شود؛ فعال بودنش ادعا نمی‌شود.
+- **Decoy222:** مقدار dialMode حفظ می‌شود و در منابع آمده است، ولی هسته‌های رسمی Xray/Aether همراه برنامه موتور Decoy222 را ندارند و ممکن است نادیده گرفته شود؛ فعال بودنش ادعا نمی‌شود.
 - **فینگرپرینت‌ها:** Chrome و Chrome-PQ در هستهٔ Aether همراه برنامه خودشان اجرا می‌شوند. بقیهٔ مقدارها (از جمله Go) عیناً در پروفایل حفظ و با هشدار نشان داده می‌شوند، ولی فعلاً با Chrome اجرا می‌شوند.
 - ‏exit-node فقط freedom/direct و سرور انتخابی را پشتیبانی می‌کند و فرم دیگری صوری ساخته نشده است. بعضی حالت‌های Aether به اپراتور/شبکه بستگی دارند و فقط روی گوشی و خط واقعی ثابت می‌شوند.
 - **مک:** در این نسخه پکیجی نیست. بیلد macOS هسته‌های همراه برنامه اینجا نیست، مک برای امضا/نوتارایز و بررسی نیست و پکیج Electron با هستهٔ لینوکسی روی مک اجرا نمی‌شود؛ برای همین چیزی منتشر نشد.
@@ -108,7 +108,7 @@ App source (Android + desktop) is public in this repository under GPL-3.0-or-lat
 
 ### منابع و اعتبار پروژه‌های پایه
 - PattNG: https://github.com/patterniha/PattNG (patterniha)
-- Decoy222: @parsa222
+- Decoy222
 - Bridge-Android: https://github.com/m4hdisa/Bridge-Android
 - Arman VPN: https://github.com/armanlife/arman-vpn-client
 

@@ -12,7 +12,7 @@
 
 - [ ] No real config link, subscription URL, token, password, panel address
       or identity value in code, tests, screenshots or this description
-- [ ] Upstream credits/licenses untouched (PattNG, Decoy222 @parsa222,
+- [ ] Upstream credits/licenses untouched (PattNG, Decoy222,
       Bridge, Arman)
 - [ ] applicationId / appId / release asset names unchanged
 - [ ] No unproven bypass claim; defaults still exactly three Aether profiles

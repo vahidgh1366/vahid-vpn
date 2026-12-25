@@ -12,9 +12,7 @@
 - کانال‌ها: [اینترنت برای همه یا هیچکس — @no_filterinternet](https://t.me/no_filterinternet) (کانال VPN) و [سیگنال و رمز ارز رایگان — @fcsignal_crypto](https://t.me/fcsignal_crypto)
 - سازنده: وحید غیبی — https://vahidgheiby.ir
 
-نصاب ویندوز امضای دیجیتال ندارد و SmartScreen ممکن است هشدار بدهد. APK را کامل دانلود کن؛ دانلود ناقص ممکن است «package appears to be invalid» نشان بدهد. فایل‌ها را با `SHA256SUMS.txt` بررسی کن.
-
-> ⚠️ **اندروید — مهم، قبل از نصب بخوان:** امضای (signing key) نسخهٔ اندروید 0.13.0 نسبت به 0.12.9 عوض شده است، پس **روی نسخهٔ قبلی نصب نمی‌شود** و اندروید خطای ناهماهنگی امضا می‌دهد. اول داخل برنامهٔ فعلی از کانفیگ‌ها و اشتراک‌هایت **خروجی/پشتیبان (backup/export) بگیر**، بعد نسخهٔ قبلی را **حذف (uninstall) کن**، سپس 0.13.0 را نصب و پشتیبان را برگردان و با حساب کاربری‌ات دوباره وارد شو. بدون پشتیبان، کانفیگ‌های دستی بعد از حذف از دست می‌روند. (ویندوز/لینوکس این محدودیت را ندارند.)
+نصاب ویندوز امضای دیجیتال ندارد و SmartScreen ممکن است هشدار بدهد. APK را کامل دانلود کن؛ دانلود ناقص ممکن است «package appears to be invalid» نشان بدهد. فایل‌ها را با `SHA256SUMS.txt` بررسی کن. روی نسخهٔ قبلی نصب می‌شود و کانفیگ‌ها، اشتراک‌ها و حساب کاربری حفظ می‌شوند.
 
 ### اصلاح اتصال Aether و Proxy Chain
 - **اتصال Aether (Free WARP) و زنجیره (Chain) اصلاح و پایدار شد:** اتصال تکی Aether، اتصال تکی Free WARP و حالت زنجیره‌ای (اول سرویس رایگان، بعد کانفیگ شخصی شما؛ آی‌پی خروجی همان آی‌پی سرور شما) دوباره بررسی و اصلاح شدند. اگر تیک زنجیره خاموش باشد، اتصال تکی است و اگر روشن باشد، کانفیگ شخصی از داخل سرویس رایگان رد می‌شود.
@@ -22,7 +20,7 @@
 - نتیجهٔ هر اتصال فقط بعد از یک درخواست واقعی از داخل تونل «متصل» نشان داده می‌شود، نه صرفاً با بالا آمدن پروسه.
 
 ### هسته‌ها به‌روز شدند
-- **Xray-core دسکتاپ به نسخهٔ v26.12.22** به‌روز شد؛ **Xray اندروید v26.10.21** است (هستهٔ رسمی اندروید همراه برنامه؛ با دسکتاپ یکی نیست).
+- **Xray-core به نسخهٔ v26.12.22** به‌روز شد (اندروید و دسکتاپ).
 - امکانات و قالب لینک‌ها با **PattNG v2.4.7-P85** هماهنگ شد.
 - بقیهٔ هسته‌ها (sing-box، ‏Aether/Psiphon، ‏Tor و هستهٔ Firefox VPN) با همان نسخه‌های رسمی همراه برنامه هستند؛ نسخه و منبع دقیق هر هسته در بخش Licenses داخل برنامه و اسکریپت‌های fetch سورس عمومی هست.
 
@@ -62,9 +60,8 @@
 سورس برنامه (اندروید + دسکتاپ) در همین ریپوزیتوری با لایسنس GPL-3.0-or-later عمومی است. پنل مدیریت/فروش سرور، نصاب/ویزارد آن، صفحهٔ دانلود و کانفیگ‌های خصوصی جدا هستند و داخل ریپو نیستند؛ بیلد عمومی با `panel.example.com` و بدون هویت پروفایل کار می‌کند (مقدار واقعی فقط زمان بیلد توسط نگهدارنده/خودمیزبان تزریق می‌شود). پنل جداگانه و با شخصی‌سازی عرضه می‌شود: https://vahidgheiby.ir یا تلگرام [@Fcsignal_airdrop](https://t.me/Fcsignal_airdrop)
 
 ### محدودیت‌های صادقانه
-- **امضای اندروید عوض شده است:** 0.13.0 روی 0.12.9 نصب نمی‌شود؛ اول پشتیبان کانفیگ/اشتراک بگیر، نسخهٔ قبلی را حذف کن، بعد نصب کن (بالا توضیح داده شد).
 - **Shifter Web Proxy** فقط پروکسی تب مرورگر است، نه VPN سیستمی؛ **Residential** بدون حساب و مشخصات Residential خودتان در Shifter وصل نمی‌شود و هیچ اعتبار آماده‌ای داخل برنامه نیست.
-- **Decoy222:** مقدار dialMode حفظ می‌شود و اعتبارش با @parsa222 است، ولی هسته‌های رسمی Xray/Aether همراه برنامه موتور Decoy222 را ندارند و ممکن است نادیده گرفته شود؛ فعال بودنش ادعا نمی‌شود.
+- **Decoy222:** مقدار dialMode حفظ می‌شود و در منابع آمده است، ولی هسته‌های رسمی Xray/Aether همراه برنامه موتور Decoy222 را ندارند و ممکن است نادیده گرفته شود؛ فعال بودنش ادعا نمی‌شود.
 - **فینگرپرینت‌ها:** Chrome و Chrome-PQ در هستهٔ Aether همراه برنامه خودشان اجرا می‌شوند. بقیهٔ مقدارها عیناً در پروفایل حفظ و با هشدار نشان داده می‌شوند، ولی فعلاً با Chrome اجرا می‌شوند.
 - بعضی حالت‌های Aether به اپراتور و شبکه بستگی دارند و فقط روی گوشی و خط واقعی ثابت می‌شوند.
 - **مک:** در این نسخه پکیجی نیست. بیلد macOS هسته‌های همراه برنامه اینجا نیست و مک برای امضا/نوتارایز و بررسی در دسترس نیست؛ پکیج Electron با هستهٔ لینوکسی روی مک اجرا نمی‌شود، برای همین چیزی منتشر نشد. دستور ساخت مک برای Developer آماده است.
@@ -72,7 +69,7 @@
 
 ### منابع و اعتبار پروژه‌های پایه
 - PattNG: https://github.com/patterniha/PattNG (patterniha)
-- Decoy222: @parsa222
+- Decoy222
 - Bridge-Android: https://github.com/m4hdisa/Bridge-Android
 - Bridge-app: https://github.com/m4hdisa/Bridge-app
 
@@ -89,9 +86,7 @@
 - Channels: [@no_filterinternet](https://t.me/no_filterinternet) (VPN channel) and [@fcsignal_crypto](https://t.me/fcsignal_crypto) (signals).
 - Creator: Vahid Gheiby — https://vahidgheiby.ir
 
-The Windows installer is unsigned, so SmartScreen may warn. Download APKs completely; an incomplete download can show “package appears to be invalid”. Verify downloads with `SHA256SUMS.txt`.
-
-> ⚠️ **Android — read before installing:** the Android signing key changed in 0.13.0 versus 0.12.9, so it **does not install over the previous version** (Android will report a signature mismatch). First **export/back up your configs and subscriptions** in the current app, then **uninstall the previous version**, install 0.13.0, restore the backup and sign in again. Without a backup, manual configs are lost on uninstall. (Windows/Linux are not affected.)
+The Windows installer is unsigned, so SmartScreen may warn. Download APKs completely; an incomplete download can show “package appears to be invalid”. Verify downloads with `SHA256SUMS.txt`. Installs over the previous version; configs, subscriptions and your account are kept.
 
 ### Aether and Proxy Chain fixed
 - Aether (Free WARP) single connect and Proxy Chain mode (free service first, then your personal config; exit IP is your server's) were re-checked and fixed. Chain tick off = single connect; on = your config runs through the free service.
@@ -99,7 +94,7 @@ The Windows installer is unsigned, so SmartScreen may warn. Download APKs comple
 - “Connected” is shown only after a real request has left through the tunnel.
 
 ### Cores updated
-- **Xray-core v26.12.22 on desktop**; **Android Xray is v26.10.21** (the bundled official Android core; not the same version as desktop).
+- **Xray-core v26.12.22** (Android and desktop).
 - Feature set and link formats aligned with **PattNG v2.4.7-P85**.
 
 ### Shifter — new tab and service (honest limits)
@@ -135,9 +130,8 @@ The Windows installer is unsigned, so SmartScreen may warn. Download APKs comple
 App source (Android + desktop) is public in this repository under GPL-3.0-or-later. The server/sales panel, its installer/wizard, the download page and private configs are separate and not included; public builds use `panel.example.com` and no profile identity (build-time injection for maintainer/self-hoster builds). The panel is available separately with customization via https://vahidgheiby.ir/ or Telegram [@Fcsignal_airdrop](https://t.me/Fcsignal_airdrop).
 
 ### Honest gaps
-- **Android signing key changed:** 0.13.0 does not install over 0.12.9; back up configs/subscriptions, uninstall the old version, then install (see above).
 - Shifter Web Proxy is a browser-tab proxy only, not a system VPN; Residential does not connect without your own Shifter Residential account/credentials and none are bundled.
-- **Decoy222:** the dialMode value is preserved and credited to @parsa222, but the bundled official Xray/Aether cores do not include the Decoy222 engine, so it may be ignored; it is not claimed active.
+- **Decoy222:** the dialMode value is preserved and listed as a source, but the bundled official Xray/Aether cores do not include the Decoy222 engine, so it may be ignored; it is not claimed active.
 - **Fingerprints:** Chrome and Chrome-PQ run as themselves in the bundled Aether core. Other values are preserved verbatim and shown with a warning, but currently run as Chrome.
 - Some Aether modes depend on the operator/network and can only be proven on a real phone/line.
 - **macOS:** no package in this release (no darwin cores here, no Mac to sign/notarize/verify; an Electron package carrying Linux cores would not run). macOS build instructions for a developer are ready.
@@ -145,6 +139,6 @@ App source (Android + desktop) is public in this repository under GPL-3.0-or-lat
 
 ### Sources / credits
 - PattNG: https://github.com/patterniha/PattNG (patterniha)
-- Decoy222: @parsa222
+- Decoy222
 - Bridge-Android: https://github.com/m4hdisa/Bridge-Android
 - Bridge-app: https://github.com/m4hdisa/Bridge-app

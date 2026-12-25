@@ -14,7 +14,7 @@ issues and pull requests.
   not actually do, and do not claim a bypass works without a controlled test
   (same network/operator, feature off vs on, upload measured). See the
   anti-DPI removal note in the README: unproven claims get removed.
-- **Credit upstream.** PattNG (patterniha), Decoy222 (@parsa222), Bridge
+- **Credit upstream.** PattNG (patterniha), Decoy222, Bridge
   (m4hdisa), Arman VPN (armanlife) and every fetched core keep their credits
   and licenses. Do not strip attribution.
 - **Keep update compatibility.** Do not rename the applicationId, desktop

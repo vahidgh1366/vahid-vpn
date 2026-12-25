@@ -84,7 +84,7 @@ export const SECURITIES = ['none', 'tls', 'reality']
 export const FINGERPRINTS = ['', 'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq', 'random', 'randomized', 'unsafe']
 export const AETHER_COUNTRIES = ['', 'AU', 'AT', 'BE', 'BR', 'BG', 'CA', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IS', 'IE', 'IT', 'JP', 'LV', 'LT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SG', 'SK', 'ES', 'SE', 'CH', 'GB', 'US']
 const DIAL_MODES = ['default', 'oob.0', 'oob.0,0', 'ttl.10', 'Decoy222.auto.chatgpt.com']
-const DIAL_HINT = 'Decoy222 is by @parsa222; the bundled official Xray/Aether core may ignore dialMode. It is kept in the profile, never claimed as active.'
+const DIAL_HINT = 'Decoy222 is an upstream source; the bundled official Xray/Aether core may ignore dialMode. It is kept in the profile, never claimed as active.'
 const TARGET_STRATEGIES = ['default', 'AsIs', 'UseIP', 'UseIPv4', 'UseIPv6', 'UseIPv4v6', 'UseIPv6v4', 'ForceIP', 'ForceIPv4', 'ForceIPv6', 'ForceIPv4v6', 'ForceIPv6v4']
 const FINALMASK_PRESETS = ['default', 'tlshello-0-len', 'tlshello', 'udp-noise', 'merge']
 
