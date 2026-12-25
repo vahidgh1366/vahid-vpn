@@ -1,0 +1,32 @@
+name: Clean release source mentions
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/clean-release-mentions.yml"]
+permissions:
+  contents: write
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Remove username mention from all release notes
+        run: |
+          set -e
+          for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName'); do
+            gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body --jq .body > /tmp/body.md
+            if grep -q '@parsa222' /tmp/body.md; then
+              sed -i 's/- Decoy222: @parsa222/- Decoy222/g; s/Decoy222 (@parsa222)/Decoy222/g; s/credited to @parsa222/listed as a source/g; s/اعتبارش با @parsa222 است/در منابع آمده است/g; s/@parsa222//g' /tmp/body.md
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes-file /tmp/body.md
+              echo "cleaned $tag"
+            else
+              echo "already clean $tag"
+            fi
+          done
+          echo "remaining mentions:"
+          for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName'); do
+            count=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json body --jq .body | grep -c '@parsa222' || true)
+            echo "$tag $count"
+          done
