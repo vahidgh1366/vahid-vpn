@@ -1,0 +1,65 @@
+name: Publish v0.13.2 release assets
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/publish-0132.yml"]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      STAGING_BASE: https://downloads.vahidgheiby.cv/v0132-6b03b9c7ee32b24ab8165a6ce10ea9bf
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download staged assets and verify checksums
+        run: |
+          set -e
+          mkdir -p /tmp/assets && cd /tmp/assets
+          for file in \
+            Vahid-VPN-Bridge-Private-0.13.2-universal.apk \
+            Vahid-VPN-Bridge-Private-0.13.2-arm64-v8a.apk \
+            Vahid-VPN-Bridge-Private-0.13.2-armeabi-v7a.apk \
+            Vahid-VPN-Bridge-Private-Setup-0.13.2-windows-x64.exe \
+            Vahid-VPN-Bridge-Private-Setup-0.13.2-windows-x86.exe \
+            Vahid-VPN-Bridge-Private-0.13.2-linux-amd64.deb \
+            Vahid-VPN-Bridge-Private-0.13.2-linux-x86_64.rpm \
+            Vahid-VPN-Bridge-Private-0.13.2-linux-x86_64.pkg.tar.zst \
+            Vahid-VPN-Bridge-Private-0.13.2-linux-x86_64.AppImage \
+            Vahid-VPN-Bridge-Private-0.13.2-linux-x86_64-portable.tar.gz \
+            Vahid-VPN-Bridge-Private-Android-Guide-fa.md \
+            vahid-vpn-icon-1024.png \
+            SHA256SUMS.txt
+          do curl -fsSL -o "$file" "$STAGING_BASE/$file"; done
+          sha256sum -c SHA256SUMS.txt
+          ls -lh; echo "asset count: $(ls | wc -l)"
+          curl -fsSL -o /tmp/release-notes-0.13.2.md "$STAGING_BASE/release-notes-0.13.2.md"
+      - name: Commit release notes to docs
+        run: |
+          set -e
+          mkdir -p docs
+          cp /tmp/release-notes-0.13.2.md docs/release-notes-0.13.2.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/release-notes-0.13.2.md
+          if git diff --cached --quiet; then
+            echo "docs already up to date"
+          else
+            git commit -m "docs: v0.13.2 release notes"
+            git push origin HEAD:main
+          fi
+      - name: Create or update v0.13.2 release as Latest
+        run: |
+          set -e
+          title="Bridge VPN Vahid — Chain Proxy Xray v0.13.2 (Android/TV/Tablet + Windows/Linux)"
+          notes=docs/release-notes-0.13.2.md
+          test -f "$notes"
+          if gh release view v0.13.2 >/dev/null 2>&1; then
+            gh release upload v0.13.2 /tmp/assets/* --clobber
+            gh release edit v0.13.2 --title "$title" --notes-file "$notes" --latest
+          else
+            gh release create v0.13.2 /tmp/assets/* --title "$title" --notes-file "$notes" --target main --latest
+          fi
+          gh release view v0.13.2 --json tagName,name,isLatest,url,assets --jq '{tag:.tagName,name:.name,latest:.isLatest,url:.url,assets:[.assets[]|{name:.name,size:.size}]}'
