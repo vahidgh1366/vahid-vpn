@@ -13,7 +13,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       STAGING_BASE: https://downloads.vahidgheiby.cv/v0132-6b03b9c7ee32b24ab8165a6ce10ea9bf
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download staged assets and verify checksums
         run: |
           set -e
